@@ -28,11 +28,11 @@ constexpr uint8_t brightnessPercent(uint8_t brightness) {
   return static_cast<uint8_t>((uint16_t(brightness) * 100U + 127U) / 255U);
 }
 
-constexpr int kTopBarHeight = uiScaled(30, 44);
-constexpr int kTabButtonHeight = uiScaled(30, 52);
+constexpr bool kCompactPortrait = WLED_SCREEN_HEIGHT > WLED_SCREEN_WIDTH && WLED_SCREEN_WIDTH < 480;
+constexpr int kTopBarHeight = kCompactPortrait ? 26 : uiScaled(30, 44);
+constexpr int kTabButtonHeight = kCompactPortrait ? 26 : uiScaled(30, 52);
 // A 240 px portrait CYD cannot spare 8 px page margins plus 12 px panel
 // insets on each side, so the compact portrait layout runs closer to the edge.
-constexpr bool kCompactPortrait = kPortraitScreen && !kLargeScreen;
 constexpr int kPagePadding = kCompactPortrait ? 4 : 8;
 constexpr int kPanelPadHor = kCompactPortrait ? 6 : 12;
 // Horizontal chrome around a full-width table inside a panel: page and panel
