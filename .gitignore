@@ -12,3 +12,4 @@ __pycache__/
 include/generated/version.h
 include/generated/hosted_c6_firmware_asm.h
 notes.md
+include/generated/wled_logo_png.h
