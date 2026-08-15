@@ -15,6 +15,9 @@ constexpr bool kLargeScreen = WLED_SCREEN_WIDTH >= 480;
 // Size alone does not decide a layout: the JC4880P443 is a large portrait
 // panel while the JC8048W550C is a large landscape one.
 constexpr bool kPortraitScreen = WLED_SCREEN_HEIGHT > WLED_SCREEN_WIDTH;
+// Portrait panels have the height to keep palettes under the power controls,
+// which frees the Colors tab to be a single full-page color wheel.
+#define WLED_PALETTES_ON_POWER_TAB (WLED_SCREEN_HEIGHT > WLED_SCREEN_WIDTH)
 constexpr lv_coord_t uiScaled(lv_coord_t compact, lv_coord_t large) {
   return kLargeScreen ? large : compact;
 }

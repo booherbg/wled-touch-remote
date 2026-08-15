@@ -205,6 +205,24 @@ def make_color_wheel_rgb565(size, background):
 
 
 logo_width, logo_height, logo_rgba_pixels = read_png_rgba(logo_source, "Startup logo")
+
+# The splash is drawn only when it fits the panel, so shrink it for narrow
+# (portrait CYD) builds instead of silently skipping it.  Width comes from
+# the build flags; the CYD portrait flag implies 240 px.
+def screen_width_from_flags():
+    flags = " ".join(str(f) for f in env.get("BUILD_FLAGS", []))
+    for token in flags.split():
+        if token.startswith("-DWLED_SCREEN_WIDTH="):
+            return int(token.split("=", 1)[1])
+    if "WLED_CYD_PORTRAIT=1" in flags:
+        return 240
+    return None
+
+max_logo_width = screen_width_from_flags()
+if max_logo_width and logo_width > max_logo_width:
+    scaled_height = max(1, round(logo_height * max_logo_width / logo_width))
+    logo_rgba_pixels = resize_nearest(logo_rgba_pixels, logo_width, logo_height, max_logo_width, scaled_height)
+    logo_width, logo_height = max_logo_width, scaled_height
 logo_pixels = flatten_to_rgb565(logo_rgba_pixels, (0x00, 0x00, 0x00))
 
 header_width = 96
@@ -216,7 +234,8 @@ qr_width, qr_height, qr_rgba_pixels = read_png_rgba(qr_source, "Help QR")
 qr_pixels = flatten_to_rgb565(qr_rgba_pixels, (0xFF, 0xFF, 0xFF))
 remote_qr_width, remote_qr_height, remote_qr_rgba_pixels = read_png_rgba(remote_qr_source, "Remote JSON QR")
 remote_qr_pixels = flatten_to_rgb565(remote_qr_rgba_pixels, (0xFF, 0xFF, 0xFF))
-cyd_color_wheel_size = 138
+# Must match kColorWheelSize in src/ui/tabs.cpp for the compact builds.
+cyd_color_wheel_size = 176 if max_logo_width == 240 else 138
 cyd_color_wheel_pixels = make_color_wheel_rgb565(cyd_color_wheel_size, (0x16, 0x1F, 0x29))
 
 target.parent.mkdir(parents=True, exist_ok=True)

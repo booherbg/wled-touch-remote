@@ -613,9 +613,14 @@ void mapPhysicalToLogical(uint16_t physical_x, uint16_t physical_y, uint8_t rota
   if (rotation == 2) { logical_x = kScreenWidth - 1 - physical_x; logical_y = kScreenHeight - 1 - physical_y; }
   else { logical_x = physical_x; logical_y = physical_y; }
 #else
-  const uint8_t r = rotation & 3;
-  if (r == 1) { logical_x = physical_y; logical_y = 239 - physical_x; }
-  else { logical_x = 319 - physical_y; logical_y = physical_x; }
+  // Touch controllers report in the panel's native 240x320 portrait frame.
+  constexpr int16_t kPanelW = 240, kPanelH = 320;
+  switch (rotation & 3) {
+    case 0: logical_x = physical_x; logical_y = physical_y; break;
+    case 1: logical_x = physical_y; logical_y = kPanelW - 1 - physical_x; break;
+    case 2: logical_x = kPanelW - 1 - physical_x; logical_y = kPanelH - 1 - physical_y; break;
+    default: logical_x = kPanelH - 1 - physical_y; logical_y = physical_x; break;
+  }
 #endif
 }
 

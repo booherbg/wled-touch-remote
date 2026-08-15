@@ -36,7 +36,9 @@ const lv_img_dsc_t kHelpQrImage = {
 // The wheel is bounded by whichever page dimension runs out first: the width
 // on the large portrait panel, the height under the nested Colors tabs on a
 // large landscape one.
-constexpr lv_coord_t kColorWheelSize = !kLargeScreen ? 138
+// The compact wheel is generated at build time (scripts/embed_logo.py, keep in
+// sync) and lives in flash: 138 px is 38 KB, the portrait 176 px is 62 KB.
+constexpr lv_coord_t kColorWheelSize = !kLargeScreen ? (kPortraitScreen ? 176 : 138)
                                        : kPortraitScreen
                                            ? kScreenWidth - 40
                                            : kTabCardHeight - kTabButtonHeight - 24;
@@ -53,6 +55,9 @@ lv_obj_t* solid_color_button = nullptr;
 bool color_syncing = false;
 bool color_wheel_editor_created = false;
 lv_color_t* color_wheel_pixels = nullptr;
+#if WLED_BOARD == WLED_BOARD_CYD
+static_assert(kCydColorWheelSize == kColorWheelSize, "scripts/embed_logo.py wheel size must match kColorWheelSize");
+#endif
 lv_img_dsc_t color_wheel_image = {
     {LV_IMG_CF_TRUE_COLOR, 0, 0, kColorWheelSize, kColorWheelSize},
     kColorWheelSize * kColorWheelSize * sizeof(lv_color_t),
@@ -545,8 +550,7 @@ void createColorWheelEditor(lv_obj_t* parent) {
   lv_obj_set_size(editor, LV_PCT(100), LV_PCT(100));
   // The near-full-width wheel leaves no room beside it on the large portrait
   // panel, so the Solid button moves underneath.
-  lv_obj_set_flex_flow(editor, kLargeScreen && kPortraitScreen ? LV_FLEX_FLOW_COLUMN
-                                                               : LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_flow(editor, kPortraitScreen ? LV_FLEX_FLOW_COLUMN : LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(editor, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_pad_column(editor, 18, LV_PART_MAIN);
   lv_obj_set_style_pad_row(editor, 18, LV_PART_MAIN);
@@ -1957,7 +1961,7 @@ void openHelpDialog(lv_event_t*) {
   lv_obj_t* content = beginInfoModal("Help");
   if (!content) return;
 
-  if (kLargeScreen) {
+  if (kLargeScreen || kPortraitScreen) {
     // Place the QR at the visual center, with the supporting labels anchored
     // above and below it instead of treating all three as a single flex group.
     lv_obj_set_layout(content, 0);
@@ -1969,9 +1973,9 @@ void openHelpDialog(lv_event_t*) {
                       "Scan the code for setup help,\n"
                       "usage tips, and project instructions.");
     lv_obj_add_style(instructions, &style_label_muted, LV_PART_MAIN);
-    lv_obj_set_style_text_font(instructions, UI_FONT_BIG, LV_PART_MAIN);
+    lv_obj_set_style_text_font(instructions, kLargeScreen ? UI_FONT_BIG : UI_FONT_SMALL, LV_PART_MAIN);
     lv_obj_set_style_text_align(instructions, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-    lv_obj_align(instructions, LV_ALIGN_TOP_MID, 0, 28);
+    lv_obj_align(instructions, LV_ALIGN_TOP_MID, 0, kLargeScreen ? 28 : 2);
 
     lv_obj_t* version = lv_label_create(content);
     lv_obj_set_width(version, LV_PCT(100));
@@ -1980,9 +1984,9 @@ void openHelpDialog(lv_event_t*) {
                           "Copyright Figamore 2026",
                           kAppVersion);
     lv_obj_add_style(version, &style_label_muted, LV_PART_MAIN);
-    lv_obj_set_style_text_font(version, UI_FONT_BODY, LV_PART_MAIN);
+    lv_obj_set_style_text_font(version, kLargeScreen ? UI_FONT_BODY : UI_FONT_SMALL, LV_PART_MAIN);
     lv_obj_set_style_text_align(version, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-    lv_obj_align(version, LV_ALIGN_BOTTOM_MID, 0, -14);
+    lv_obj_align(version, LV_ALIGN_BOTTOM_MID, 0, kLargeScreen ? -14 : -2);
 
     lv_obj_t* qr = addQrCode(content, &kHelpQrImage, kHelpQrWidth, kHelpQrHeight);
     lv_obj_center(qr);
@@ -2368,13 +2372,18 @@ lv_obj_t* createSettingsRow(lv_obj_t* parent,
   lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
   lv_obj_t* name_label = lv_label_create(row);
-  lv_obj_set_width(name_label, uiScaled(148, 220));
+  if (kPortraitScreen && !kLargeScreen) {
+    lv_obj_set_flex_grow(name_label, 1);
+    lv_label_set_long_mode(name_label, LV_LABEL_LONG_DOT);
+  } else {
+    lv_obj_set_width(name_label, uiScaled(148, 220));
+  }
   lv_obj_add_style(name_label, &style_label_muted, LV_PART_MAIN);
   lv_label_set_text(name_label, name);
 
   lv_obj_t* pill = lv_btn_create(row);
   styleButton(pill, checkable);
-  lv_obj_set_size(pill, uiScaled(118, 190), uiScaled(34, 52));
+  lv_obj_set_size(pill, kPortraitScreen && !kLargeScreen ? 104 : uiScaled(118, 190), uiScaled(34, 52));
   lv_obj_add_event_cb(pill, cb, LV_EVENT_CLICKED, nullptr);
 
   *value_out = lv_label_create(pill);
@@ -2474,12 +2483,12 @@ void createLiveTab(lv_obj_t* tab) {
   lv_obj_set_flex_flow(tab, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_all(tab, 8, LV_PART_MAIN);
   lv_obj_set_style_pad_row(tab, 8, LV_PART_MAIN);
-  // The larger portrait panel can keep palettes with the primary power controls.
-  configurePageScroll(tab, WLED_BOARD == WLED_BOARD_JC4880P443);
+  // Portrait panels keep palettes with the primary power controls.
+  configurePageScroll(tab, WLED_PALETTES_ON_POWER_TAB);
 
   lv_obj_t* panel = createPanel(tab);
   lv_obj_set_size(panel, LV_PCT(100),
-                  WLED_BOARD == WLED_BOARD_JC4880P443 ? LV_SIZE_CONTENT : kTabCardHeight);
+                  WLED_PALETTES_ON_POWER_TAB ? LV_SIZE_CONTENT : kTabCardHeight);
   lv_obj_set_flex_flow(panel, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_all(panel, 12, LV_PART_MAIN);
   lv_obj_set_style_pad_row(panel, 10, LV_PART_MAIN);
@@ -2520,7 +2529,7 @@ void createLiveTab(lv_obj_t* tab) {
   lv_obj_set_style_text_color(now_playing_label, lv_color_hex(kColorTextMuted), LV_PART_MAIN);
   lv_label_set_text(now_playing_label, "");
 
-#if WLED_BOARD == WLED_BOARD_JC4880P443
+#if WLED_PALETTES_ON_POWER_TAB
   addLabel(panel, "Palettes", LV_PCT(100));
   palette_table_order = paletteDisplayOrder();
   palette_chooser_selected = wled::model().palette;
@@ -2741,8 +2750,8 @@ void createColorsTab(lv_obj_t* tab) {
   lv_obj_set_style_pad_all(tab, 0, LV_PART_MAIN);
   configurePageScroll(tab, false);
 
-#if WLED_BOARD == WLED_BOARD_JC4880P443
-  // Palettes live below the Power controls on the large portrait display, so
+#if WLED_PALETTES_ON_POWER_TAB
+  // Palettes live below the Power controls on portrait displays, so
   // Colors can be a direct, full-page color-wheel editor.
   color_wheel_panel = createPanel(tab);
   lv_obj_set_size(color_wheel_panel, LV_PCT(100), LV_PCT(100));
@@ -3266,9 +3275,10 @@ void createSettingsTab(lv_obj_t* tab) {
   lv_obj_set_flex_flow(actions, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(actions, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
+  const lv_coord_t action_width = kPortraitScreen && !kLargeScreen ? 104 : uiScaled(128, 200);
   lv_obj_t* help = lv_btn_create(actions);
   styleButton(help);
-  lv_obj_set_size(help, uiScaled(128, 200), uiScaled(36, 54));
+  lv_obj_set_size(help, action_width, uiScaled(36, 54));
   lv_obj_add_event_cb(help, openHelpDialog, LV_EVENT_CLICKED, nullptr);
 
   lv_obj_t* help_label = lv_label_create(help);
@@ -3277,7 +3287,7 @@ void createSettingsTab(lv_obj_t* tab) {
 
   lv_obj_t* power_action = lv_btn_create(actions);
   styleButton(power_action);
-  lv_obj_set_size(power_action, uiScaled(128, 200), uiScaled(36, 54));
+  lv_obj_set_size(power_action, action_width, uiScaled(36, 54));
   lv_obj_t* power_action_label = lv_label_create(power_action);
 #if WLED_CYD_ENABLE_SHUTDOWN
   lv_obj_add_event_cb(power_action, onShutdown, LV_EVENT_CLICKED, nullptr);
