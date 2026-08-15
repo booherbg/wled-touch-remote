@@ -88,7 +88,10 @@ void saveScreenshots() {
     simulatorSaveBmp(path);
   }
 
-  // Colors tab scrolled down to the embedded palette browser.
+  // Colors tab scrolled down to the embedded palette browser.  Portrait
+  // builds keep palettes on the Power tab instead, and these landscape tap
+  // coordinates fall off a 240 px screen.
+  if (kPortraitScreen) return;
   simulatorSetTab(3);
   simulatorRunFrames(30);
   for (int pass = 0; pass < 3; ++pass) {
@@ -105,6 +108,7 @@ void saveScreenshots() {
 }
 
 void tapAt(int16_t x, int16_t y);
+void dragVertical(int16_t x, int16_t y_from, int16_t y_to, uint16_t steps);
 
 // Modals put their close control top-right of the dialog header; some keep the
 // app top bar above it and some do not, so tap both candidate rows.
@@ -123,6 +127,10 @@ void saveAuditScreenshots() {
   saveScreenshots();
   simulatorSetTab(2);
   simulatorRunFrames(30);
+  // Scrub strip: dragging the right edge of the FX list maps the finger onto
+  // the whole scroll range, so a top-to-bottom drag should land at the end.
+  dragVertical(kScreenWidth - 14, kTopBarHeight + kTabButtonHeight + 60, kScreenHeight - 10, 12);
+  simulatorSaveBmp("screenshots/audit-fx-scrubbed.bmp");
   simulatorOpenFxControls();
   simulatorRunFrames(30);
   simulatorSaveBmp("screenshots/audit-fx-controls.bmp");
@@ -143,7 +151,9 @@ void saveAuditScreenshots() {
     char path[96];
     std::snprintf(path, sizeof(path), "screenshots/audit-%s.bmp", item.name);
     simulatorSaveBmp(path);
-    closeModal();
+    // The update dialog is last on purpose: its "close" position is the Retry
+    // button, which requests a simulator restart and would re-run this pass.
+    if (item.dialog != SimulatorDialog::kFirmwareUpdate) closeModal();
   }
 }
 
