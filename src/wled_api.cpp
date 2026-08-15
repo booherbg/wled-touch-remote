@@ -638,6 +638,7 @@ void applyLivenessProbeResult(const AccessPointProbeResult& result, uint32_t now
   const int index = deviceIndexForAddress(result.ipv4);
   if (index < 0) return;
   DeviceSlot& device = g_devices[index];
+  Serial.printf("[WIFI] liveness probe %s: %s\n", ipToString(result.ipv4).c_str(), result.success ? "ok" : "no answer");
   if (result.success) {
     device.lastSeen = now;
     if (!device.model.online) {
