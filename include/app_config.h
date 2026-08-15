@@ -49,7 +49,27 @@
 #endif
 #endif
 
-// CYD panels are wired portrait too, but the app runs them landscape.
+// CYD panels are wired portrait; the app runs them landscape by default.
+// WLED_CYD_PORTRAIT keeps the panel in its native 240x320 orientation.
+#ifndef WLED_CYD_PORTRAIT
+#define WLED_CYD_PORTRAIT 0
+#endif
+
+#if WLED_CYD_PORTRAIT
+#ifndef WLED_DISPLAY_ROTATION
+#define WLED_DISPLAY_ROTATION 0
+#endif
+#ifndef WLED_DISPLAY_ROTATION_FLIPPED
+#define WLED_DISPLAY_ROTATION_FLIPPED 2
+#endif
+#ifndef WLED_SCREEN_WIDTH
+#define WLED_SCREEN_WIDTH 240
+#endif
+#ifndef WLED_SCREEN_HEIGHT
+#define WLED_SCREEN_HEIGHT 320
+#endif
+#endif
+
 #ifndef WLED_DISPLAY_ROTATION
 #define WLED_DISPLAY_ROTATION 1
 #endif

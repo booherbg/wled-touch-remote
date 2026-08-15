@@ -15,6 +15,9 @@ constexpr bool kLargeScreen = WLED_SCREEN_WIDTH >= 480;
 // Size alone does not decide a layout: the JC4880P443 is a large portrait
 // panel while the JC8048W550C is a large landscape one.
 constexpr bool kPortraitScreen = WLED_SCREEN_HEIGHT > WLED_SCREEN_WIDTH;
+// Portrait panels have the height to keep palettes under the power controls,
+// which frees the Colors tab to be a single full-page color wheel.
+#define WLED_PALETTES_ON_POWER_TAB (WLED_SCREEN_HEIGHT > WLED_SCREEN_WIDTH)
 constexpr lv_coord_t uiScaled(lv_coord_t compact, lv_coord_t large) {
   return kLargeScreen ? large : compact;
 }
@@ -25,9 +28,16 @@ constexpr uint8_t brightnessPercent(uint8_t brightness) {
   return static_cast<uint8_t>((uint16_t(brightness) * 100U + 127U) / 255U);
 }
 
-constexpr int kTopBarHeight = uiScaled(30, 44);
-constexpr int kTabButtonHeight = uiScaled(30, 52);
-constexpr int kPagePadding = 8;
+constexpr bool kCompactPortrait = WLED_SCREEN_HEIGHT > WLED_SCREEN_WIDTH && WLED_SCREEN_WIDTH < 480;
+constexpr int kTopBarHeight = kCompactPortrait ? 26 : uiScaled(30, 44);
+constexpr int kTabButtonHeight = kCompactPortrait ? 26 : uiScaled(30, 52);
+// A 240 px portrait CYD cannot spare 8 px page margins plus 12 px panel
+// insets on each side, so the compact portrait layout runs closer to the edge.
+constexpr int kPagePadding = kCompactPortrait ? 4 : 8;
+constexpr int kPanelPadHor = kCompactPortrait ? 6 : 12;
+// Horizontal chrome around a full-width table inside a panel: page and panel
+// insets on both sides plus borders and scrollbar slack.
+constexpr int kTableChrome = 2 * kPagePadding + 2 * kPanelPadHor + 10;
 constexpr int kTabCardHeight = kScreenHeight - kTopBarHeight - kTabButtonHeight - (2 * kPagePadding);
 constexpr size_t kLvglBufferLines = WLED_LVGL_BUFFER_LINES;
 
