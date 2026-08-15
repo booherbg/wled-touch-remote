@@ -1669,7 +1669,11 @@ void createAccessPointValueRow(lv_obj_t* parent, const char* name, lv_obj_t** va
   lv_obj_add_style(name_label, &style_label_muted, LV_PART_MAIN);
 
   *value_out = lv_label_create(row);
-  lv_obj_set_width(*value_out, uiScaled(122, 260));
+  // Compact portrait row is kDialogWidth - 24 = 208 px: pads 12, edit 32,
+  // "Password" ~64, spacing 8 -> ~92 px left for the value.
+  lv_obj_set_width(*value_out, kCompactPortrait ? 96 : uiScaled(122, 260));
+  // LONG_DOT needs a fixed height or the label wraps instead of eliding.
+  lv_obj_set_height(*value_out, lv_font_get_line_height(UI_FONT_BODY));
   lv_label_set_long_mode(*value_out, LV_LABEL_LONG_DOT);
   lv_obj_set_style_text_align(*value_out, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
   lv_obj_set_style_text_color(*value_out, lv_color_hex(kColorText), LV_PART_MAIN);
@@ -1702,7 +1706,7 @@ void openAccessPointDialog(lv_event_t*) {
   lv_obj_clear_flag(enabled_row, LV_OBJ_FLAG_SCROLLABLE);
 
   lv_obj_t* enabled_label = lv_label_create(enabled_row);
-  lv_label_set_text(enabled_label, "Enable local Wi-Fi");
+  lv_label_set_text(enabled_label, kCompactPortrait ? "Enable hotspot" : "Enable local Wi-Fi");
   lv_obj_set_style_text_font(enabled_label, UI_FONT_HEADER, LV_PART_MAIN);
   lv_obj_set_style_text_color(enabled_label, lv_color_hex(kColorText), LV_PART_MAIN);
 
@@ -1973,24 +1977,27 @@ void openHelpDialog(lv_event_t*) {
     lv_obj_t* instructions = lv_label_create(content);
     lv_obj_set_width(instructions, LV_PCT(100));
     lv_label_set_long_mode(instructions, LV_LABEL_LONG_WRAP);
+    // The compact portrait dialog has ~40 px above and below the QR, so its
+    // captions are single lines.
     lv_label_set_text(instructions,
-                      "Scan the code for setup help,\n"
-                      "usage tips, and project instructions.");
+                      kLargeScreen ? "Scan the code for setup help,\n"
+                                     "usage tips, and project instructions."
+                                   : "Scan for setup help and usage tips");
     lv_obj_add_style(instructions, &style_label_muted, LV_PART_MAIN);
     lv_obj_set_style_text_font(instructions, kLargeScreen ? UI_FONT_BIG : UI_FONT_SMALL, LV_PART_MAIN);
     lv_obj_set_style_text_align(instructions, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-    lv_obj_align(instructions, LV_ALIGN_TOP_MID, 0, kLargeScreen ? 28 : 2);
+    lv_obj_align(instructions, LV_ALIGN_TOP_MID, 0, kLargeScreen ? 28 : 8);
 
     lv_obj_t* version = lv_label_create(content);
     lv_obj_set_width(version, LV_PCT(100));
     lv_label_set_text_fmt(version,
-                          "Firmware v%s\n"
-                          "Copyright Figamore 2026",
+                          kLargeScreen ? "Firmware v%s\nCopyright Figamore 2026"
+                                       : "Firmware v%s - Figamore 2026",
                           kAppVersion);
     lv_obj_add_style(version, &style_label_muted, LV_PART_MAIN);
     lv_obj_set_style_text_font(version, kLargeScreen ? UI_FONT_BODY : UI_FONT_SMALL, LV_PART_MAIN);
     lv_obj_set_style_text_align(version, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-    lv_obj_align(version, LV_ALIGN_BOTTOM_MID, 0, kLargeScreen ? -14 : -2);
+    lv_obj_align(version, LV_ALIGN_BOTTOM_MID, 0, kLargeScreen ? -14 : -8);
 
     lv_obj_t* qr = addQrCode(content, &kHelpQrImage, kHelpQrWidth, kHelpQrHeight);
     lv_obj_center(qr);
@@ -3312,6 +3319,19 @@ void createSettingsTab(lv_obj_t* tab) {
 #if WLED_TOUCH_SIMULATOR
 void simulatorOpenFxControls() {
   openFxControls();
+}
+
+// Layout audit hooks: one opener per modal so a headless run can screenshot
+// every dialog without depending on tap coordinates.
+void simulatorOpenDialog(SimulatorDialog dialog) {
+  switch (dialog) {
+    case SimulatorDialog::kTargets: showTargetDialog(); break;
+    case SimulatorDialog::kWifi: openWifiDialog(nullptr); break;
+    case SimulatorDialog::kHotspot: openAccessPointDialog(nullptr); break;
+    case SimulatorDialog::kHelp: openHelpDialog(nullptr); break;
+    case SimulatorDialog::kPresetName: openPresetNameDialog(); break;
+    case SimulatorDialog::kFirmwareUpdate: openFirmwareUpdateDialog(nullptr); break;
+  }
 }
 
 #endif
