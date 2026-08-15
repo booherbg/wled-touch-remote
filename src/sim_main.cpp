@@ -24,6 +24,8 @@ extern void simulatorRunFrames(uint16_t frames);
 extern bool simulatorSaveBmp(const char* path);
 extern void simulatorSetTouch(bool down, int16_t x, int16_t y);
 extern void simulatorOpenFxControls();
+enum class SimulatorDialog : uint8_t { kTargets, kWifi, kHotspot, kHelp, kPresetName, kFirmwareUpdate };
+extern void simulatorOpenDialog(SimulatorDialog dialog);
 
 void initBatteryMonitor() {}
 
@@ -86,7 +88,10 @@ void saveScreenshots() {
     simulatorSaveBmp(path);
   }
 
-  // Colors tab scrolled down to the embedded palette browser.
+  // Colors tab scrolled down to the embedded palette browser.  Portrait
+  // builds keep palettes on the Power tab instead, and these landscape tap
+  // coordinates fall off a 240 px screen.
+  if (kPortraitScreen) return;
   simulatorSetTab(3);
   simulatorRunFrames(30);
   for (int pass = 0; pass < 3; ++pass) {
@@ -100,6 +105,51 @@ void saveScreenshots() {
     simulatorRunFrames(20);
   }
   simulatorSaveBmp("screenshots/wled-touch-remote-palettes.bmp");
+}
+
+void tapAt(int16_t x, int16_t y);
+
+// Modals put their close control top-right of the dialog header; some keep the
+// app top bar above it and some do not, so tap both candidate rows.
+void closeModal() {
+  // Dialog is kDialogWidth centred; header pad-right 8; close button 40 wide.
+  const int16_t x = kScreenWidth - (kScreenWidth - (kScreenWidth - 24)) / 2 - 8 - 20;
+  tapAt(x, 20);
+  simulatorRunFrames(40);
+  tapAt(x, kTopBarHeight + 20);
+  simulatorRunFrames(40);
+}
+
+// Layout audit: every tab plus every modal, for eyeballing a new screen size.
+// Run with: program --audit
+void saveAuditScreenshots() {
+  saveScreenshots();
+  simulatorSetTab(2);
+  simulatorRunFrames(30);
+  simulatorOpenFxControls();
+  simulatorRunFrames(30);
+  simulatorSaveBmp("screenshots/audit-fx-controls.bmp");
+  closeModal();
+
+  struct AuditDialog { SimulatorDialog dialog; const char* name; };
+  const AuditDialog dialogs[] = {
+      {SimulatorDialog::kTargets, "targets"}, {SimulatorDialog::kWifi, "wifi"},
+      {SimulatorDialog::kHotspot, "hotspot"}, {SimulatorDialog::kHelp, "help"},
+      {SimulatorDialog::kPresetName, "preset-name"},
+      {SimulatorDialog::kFirmwareUpdate, "firmware-update"},
+  };
+  simulatorSetTab(4);
+  simulatorRunFrames(30);
+  for (const AuditDialog& item : dialogs) {
+    simulatorOpenDialog(item.dialog);
+    simulatorRunFrames(40);
+    char path[96];
+    std::snprintf(path, sizeof(path), "screenshots/audit-%s.bmp", item.name);
+    simulatorSaveBmp(path);
+    // The update dialog is last on purpose: its "close" position is the Retry
+    // button, which requests a simulator restart and would re-run this pass.
+    if (item.dialog != SimulatorDialog::kFirmwareUpdate) closeModal();
+  }
 }
 
 // ── Self test ────────────────────────────────────────────────────────────────
@@ -331,6 +381,11 @@ int main(int argc, char** argv) {
 
   if (hasArg(argc, argv, "--screenshots")) {
     saveScreenshots();
+    return 0;
+  }
+
+  if (hasArg(argc, argv, "--audit")) {
+    saveAuditScreenshots();
     return 0;
   }
 
