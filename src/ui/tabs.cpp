@@ -1815,21 +1815,25 @@ void showTargetDialog() {
     char text[64];
     const char* name = device.name.empty() ? "WLED" : device.name.c_str();
     snprintf(text, sizeof(text), "%s", name);
+    // The compact portrait button is ~150 px wide, so the two labels share it
+    // proportionally instead of taking the landscape fixed widths.
+    const bool compact_portrait = kPortraitScreen && !kLargeScreen;
     lv_obj_t* label = lv_label_create(button);
-    lv_obj_set_width(label, uiScaled(116, 230));
+    lv_obj_set_width(label, compact_portrait ? LV_PCT(56) : uiScaled(116, 230));
     lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
     lv_label_set_text(label, text);
     lv_obj_align(label, LV_ALIGN_LEFT_MID, 0, 0);
 
     lv_obj_t* connection = lv_label_create(button);
-    lv_obj_set_width(connection, uiScaled(58, 90));
+    lv_obj_set_width(connection, compact_portrait ? LV_PCT(42) : uiScaled(58, 90));
+    if (compact_portrait) lv_obj_set_style_text_font(connection, UI_FONT_SMALL, LV_PART_MAIN);
     lv_label_set_long_mode(connection, LV_LABEL_LONG_CLIP);
     lv_obj_set_style_text_align(connection, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
     const wled::ConnectionStatus link = wled::connectionStatus();
     const bool focused = !wled::targetingAll() && wled::focusedDevice() == i;
     const char* connectionText = device.online ? "Online" : "Offline";
     if (focused && link == wled::ConnectionStatus::kConnecting) connectionText = "Connecting";
-    else if (focused && link == wled::ConnectionStatus::kReconnecting) connectionText = "Reconnecting";
+    else if (focused && link == wled::ConnectionStatus::kReconnecting) connectionText = compact_portrait ? "Retrying" : "Reconnecting";
     else if (focused && link == wled::ConnectionStatus::kConnectionLost) connectionText = "Offline";
     lv_label_set_text(connection, connectionText);
     lv_obj_set_style_text_color(connection,
