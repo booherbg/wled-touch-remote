@@ -642,7 +642,7 @@ constexpr lv_coord_t kDialogInputHeight = kLargeScreen ? 64 : 40;
 // The P4 has enough vertical room for a more substantial modal header, which
 // also gives its close control a comfortably large touch target.
 constexpr lv_coord_t kDialogHeaderHeight = uiScaled(40, 68);
-constexpr lv_coord_t kDialogWidth = kScreenWidth - 24;
+constexpr lv_coord_t kDialogWidth = kScreenWidth - (kCompactPortrait ? 8 : 24);
 constexpr lv_btnmatrix_ctrl_t kTextKey = LV_BTNMATRIX_CTRL_POPOVER | 1;
 constexpr lv_btnmatrix_ctrl_t kWideTextKey = LV_BTNMATRIX_CTRL_POPOVER | 2;
 constexpr lv_btnmatrix_ctrl_t kKeyboardSpacer = LV_BTNMATRIX_CTRL_HIDDEN | 1;
@@ -1817,7 +1817,7 @@ void showTargetDialog() {
     snprintf(text, sizeof(text), "%s", name);
     // The compact portrait button is ~150 px wide, so the two labels share it
     // proportionally instead of taking the landscape fixed widths.
-    const bool compact_portrait = kPortraitScreen && !kLargeScreen;
+    const bool compact_portrait = kCompactPortrait;
     lv_obj_t* label = lv_label_create(button);
     lv_obj_set_width(label, compact_portrait ? LV_PCT(56) : uiScaled(116, 230));
     lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
@@ -2376,7 +2376,7 @@ lv_obj_t* createSettingsRow(lv_obj_t* parent,
   lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
   lv_obj_t* name_label = lv_label_create(row);
-  if (kPortraitScreen && !kLargeScreen) {
+  if (kCompactPortrait) {
     lv_obj_set_flex_grow(name_label, 1);
     lv_label_set_long_mode(name_label, LV_LABEL_LONG_DOT);
   } else {
@@ -2387,7 +2387,7 @@ lv_obj_t* createSettingsRow(lv_obj_t* parent,
 
   lv_obj_t* pill = lv_btn_create(row);
   styleButton(pill, checkable);
-  lv_obj_set_size(pill, kPortraitScreen && !kLargeScreen ? 104 : uiScaled(118, 190), uiScaled(34, 52));
+  lv_obj_set_size(pill, kCompactPortrait ? 104 : uiScaled(118, 190), uiScaled(34, 52));
   lv_obj_add_event_cb(pill, cb, LV_EVENT_CLICKED, nullptr);
 
   *value_out = lv_label_create(pill);
@@ -2485,7 +2485,7 @@ void updateWledControlAvailability() {
 
 void createLiveTab(lv_obj_t* tab) {
   lv_obj_set_flex_flow(tab, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_style_pad_all(tab, 8, LV_PART_MAIN);
+  lv_obj_set_style_pad_all(tab, kPagePadding, LV_PART_MAIN);
   lv_obj_set_style_pad_row(tab, 8, LV_PART_MAIN);
   // Portrait panels keep palettes with the primary power controls.
   configurePageScroll(tab, WLED_PALETTES_ON_POWER_TAB);
@@ -2495,6 +2495,7 @@ void createLiveTab(lv_obj_t* tab) {
                   WLED_PALETTES_ON_POWER_TAB ? LV_SIZE_CONTENT : kTabCardHeight);
   lv_obj_set_flex_flow(panel, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_all(panel, 12, LV_PART_MAIN);
+  lv_obj_set_style_pad_hor(panel, kCompactPortrait ? kPanelPadHor : 12, LV_PART_MAIN);
   lv_obj_set_style_pad_row(panel, 10, LV_PART_MAIN);
 
   power_button = lv_btn_create(panel);
@@ -2537,7 +2538,7 @@ void createLiveTab(lv_obj_t* tab) {
   addLabel(panel, "Palettes", LV_PCT(100));
   palette_table_order = paletteDisplayOrder();
   palette_chooser_selected = wled::model().palette;
-  palette_list_table = buildPaletteTable(panel, kScreenWidth - 52);
+  palette_list_table = buildPaletteTable(panel, kScreenWidth - kTableChrome - 2);
 #endif
 
   updateWledControlAvailability();
@@ -2698,7 +2699,7 @@ void refreshPresetTable() {
 void createPresetsTab(lv_obj_t* tab) {
   for (size_t i = 0; i < kPresetSlotCount; ++i) preset_buttons[i] = nullptr;
   lv_obj_set_flex_flow(tab, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_style_pad_all(tab, 8, LV_PART_MAIN);
+  lv_obj_set_style_pad_all(tab, kPagePadding, LV_PART_MAIN);
   lv_obj_set_style_pad_row(tab, 8, LV_PART_MAIN);
   // Keep the add action with the preset rows instead of reserving permanent
   // space for it at the top of the page.
@@ -2708,6 +2709,7 @@ void createPresetsTab(lv_obj_t* tab) {
   lv_obj_set_flex_flow(panel, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(panel, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_pad_all(panel, 10, LV_PART_MAIN);
+  lv_obj_set_style_pad_hor(panel, kCompactPortrait ? kPanelPadHor : 10, LV_PART_MAIN);
   lv_obj_set_style_pad_row(panel, 10, LV_PART_MAIN);
   preset_empty_hint = lv_label_create(panel);
   lv_obj_set_width(preset_empty_hint, LV_PCT(100));
@@ -2718,7 +2720,7 @@ void createPresetsTab(lv_obj_t* tab) {
   lv_obj_set_size(preset_table, LV_PCT(100), LV_SIZE_CONTENT);
   lv_table_set_col_cnt(preset_table, 2);
   const lv_coord_t edit_col_width = uiScaled(42, 62);
-  lv_table_set_col_width(preset_table, 0, kScreenWidth - 52 - edit_col_width);
+  lv_table_set_col_width(preset_table, 0, kScreenWidth - kTableChrome - 2 - edit_col_width);
   lv_table_set_col_width(preset_table, 1, edit_col_width);
   lv_obj_set_scrollbar_mode(preset_table, LV_SCROLLBAR_MODE_OFF);
   lv_obj_clear_flag(preset_table, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_SCROLL_MOMENTUM |
@@ -2780,7 +2782,7 @@ void createColorsTab(lv_obj_t* tab) {
   lv_obj_set_style_border_side(tab_buttons, LV_BORDER_SIDE_BOTTOM, LV_PART_ITEMS | LV_STATE_CHECKED);
 
   lv_obj_t* palettes_page = lv_tabview_add_tab(color_tabs, "Palettes");
-  lv_obj_set_style_pad_all(palettes_page, 8, LV_PART_MAIN);
+  lv_obj_set_style_pad_all(palettes_page, kPagePadding, LV_PART_MAIN);
   configurePageScroll(palettes_page, true);
 
   lv_obj_t* palette_panel = createPanel(palettes_page);
@@ -2788,9 +2790,10 @@ void createColorsTab(lv_obj_t* tab) {
   lv_obj_set_flex_flow(palette_panel, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(palette_panel, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
   lv_obj_set_style_pad_all(palette_panel, 12, LV_PART_MAIN);
+  lv_obj_set_style_pad_hor(palette_panel, kCompactPortrait ? kPanelPadHor : 12, LV_PART_MAIN);
   palette_table_order = paletteDisplayOrder();
   palette_chooser_selected = wled::model().palette;
-  palette_list_table = buildPaletteTable(palette_panel, kScreenWidth - 52);
+  palette_list_table = buildPaletteTable(palette_panel, kScreenWidth - kTableChrome - 2);
   updateWledControlAvailability();
 
   lv_obj_t* wheel_page = lv_tabview_add_tab(color_tabs, "Color Wheel");
@@ -2838,7 +2841,7 @@ void onFxFilterChip(lv_event_t* event) {
 
 void createFxTab(lv_obj_t* tab) {
   lv_obj_set_flex_flow(tab, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_style_pad_all(tab, 8, LV_PART_MAIN);
+  lv_obj_set_style_pad_all(tab, kPagePadding, LV_PART_MAIN);
   lv_obj_set_style_pad_row(tab, 8, LV_PART_MAIN);
   configurePageScroll(tab, false);
 
@@ -2848,6 +2851,7 @@ void createFxTab(lv_obj_t* tab) {
   lv_obj_set_size(fx_panel, LV_PCT(100), kTabCardHeight);
   lv_obj_set_flex_flow(fx_panel, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_all(fx_panel, 8, LV_PART_MAIN);
+  lv_obj_set_style_pad_hor(fx_panel, kCompactPortrait ? kPanelPadHor : 8, LV_PART_MAIN);
   lv_obj_set_style_pad_row(fx_panel, 8, LV_PART_MAIN);
 
   static const char* kChipNames[] = {"All", "1D", "2D", "Sound"};
@@ -2876,7 +2880,7 @@ void createFxTab(lv_obj_t* tab) {
   lv_table_set_row_cnt(table, fx_table_order.size());
   // Fill the panel: screen minus tab/panel padding, borders, and scrollbar slack.
   const lv_coord_t gear_col_width = uiScaled(38, 60);
-  lv_table_set_col_width(table, 0, kScreenWidth - 50 - gear_col_width);
+  lv_table_set_col_width(table, 0, kScreenWidth - kTableChrome - gear_col_width);
   lv_table_set_col_width(table, 1, gear_col_width);
   lv_obj_set_scroll_dir(table, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(table, LV_SCROLLBAR_MODE_AUTO);
@@ -3195,6 +3199,7 @@ void createConnectionPanel(lv_obj_t* tab) {
   lv_obj_set_size(panel, LV_PCT(100), LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(panel, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_all(panel, 12, LV_PART_MAIN);
+  lv_obj_set_style_pad_hor(panel, kCompactPortrait ? kPanelPadHor : 12, LV_PART_MAIN);
   lv_obj_set_style_pad_row(panel, 6, LV_PART_MAIN);
 
   conn_label = lv_label_create(panel);
@@ -3227,7 +3232,7 @@ void createConnectionPanel(lv_obj_t* tab) {
 
 void createSettingsTab(lv_obj_t* tab) {
   lv_obj_set_flex_flow(tab, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_style_pad_all(tab, 8, LV_PART_MAIN);
+  lv_obj_set_style_pad_all(tab, kPagePadding, LV_PART_MAIN);
   lv_obj_set_style_pad_row(tab, 8, LV_PART_MAIN);
   configurePageScroll(tab, true);
 
@@ -3237,6 +3242,7 @@ void createSettingsTab(lv_obj_t* tab) {
   lv_obj_set_size(panel, LV_PCT(100), LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(panel, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_all(panel, 12, LV_PART_MAIN);
+  lv_obj_set_style_pad_hor(panel, kCompactPortrait ? kPanelPadHor : 12, LV_PART_MAIN);
   lv_obj_set_style_pad_row(panel, 8, LV_PART_MAIN);
 
   addLabel(panel, "Device");
@@ -3279,7 +3285,7 @@ void createSettingsTab(lv_obj_t* tab) {
   lv_obj_set_flex_flow(actions, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(actions, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
-  const lv_coord_t action_width = kPortraitScreen && !kLargeScreen ? 104 : uiScaled(128, 200);
+  const lv_coord_t action_width = kCompactPortrait ? 104 : uiScaled(128, 200);
   lv_obj_t* help = lv_btn_create(actions);
   styleButton(help);
   lv_obj_set_size(help, action_width, uiScaled(36, 54));

@@ -1071,7 +1071,7 @@ void createUi() {
   lv_obj_set_style_border_side(tab_btns, LV_BORDER_SIDE_BOTTOM, LV_PART_ITEMS | LV_STATE_CHECKED);
   lv_obj_set_style_bg_color(tab_btns, lv_color_hex(kColorSurfaceRaised), LV_PART_ITEMS | LV_STATE_PRESSED);
   lv_obj_set_style_bg_opa(tab_btns, LV_OPA_50, LV_PART_ITEMS | LV_STATE_PRESSED);
-  if (kPortraitScreen && !kLargeScreen) {
+  if (kCompactPortrait) {
     // Five tabs share 240 px; the body font no longer fits "Presets" in 48.
     lv_obj_set_style_text_font(tab_btns, UI_FONT_SMALL, LV_PART_MAIN);
     lv_obj_set_style_pad_hor(tab_btns, 0, LV_PART_ITEMS);

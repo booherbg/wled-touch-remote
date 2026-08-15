@@ -30,7 +30,14 @@ constexpr uint8_t brightnessPercent(uint8_t brightness) {
 
 constexpr int kTopBarHeight = uiScaled(30, 44);
 constexpr int kTabButtonHeight = uiScaled(30, 52);
-constexpr int kPagePadding = 8;
+// A 240 px portrait CYD cannot spare 8 px page margins plus 12 px panel
+// insets on each side, so the compact portrait layout runs closer to the edge.
+constexpr bool kCompactPortrait = kPortraitScreen && !kLargeScreen;
+constexpr int kPagePadding = kCompactPortrait ? 4 : 8;
+constexpr int kPanelPadHor = kCompactPortrait ? 6 : 12;
+// Horizontal chrome around a full-width table inside a panel: page and panel
+// insets on both sides plus borders and scrollbar slack.
+constexpr int kTableChrome = 2 * kPagePadding + 2 * kPanelPadHor + 10;
 constexpr int kTabCardHeight = kScreenHeight - kTopBarHeight - kTabButtonHeight - (2 * kPagePadding);
 constexpr size_t kLvglBufferLines = WLED_LVGL_BUFFER_LINES;
 
