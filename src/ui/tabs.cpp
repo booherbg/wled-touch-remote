@@ -295,20 +295,24 @@ lv_obj_t* createLabeledSlider(lv_obj_t* parent,
                               lv_event_cb_t cb,
                               lv_obj_t** value_label,
                               void* user_data = nullptr) {
+  // On a 240 px portrait screen a name beside the slider leaves ~100 px of
+  // travel for a 0-255 range, so the name goes on its own line above instead.
+  const bool stacked = kCompactPortrait && name;
   lv_obj_t* row = lv_obj_create(parent);
   lv_obj_remove_style_all(row);
   lv_obj_set_width(row, LV_PCT(100));
-  lv_obj_set_height(row, uiScaled(38, 56));
-  lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+  lv_obj_set_height(row, stacked ? 54 : uiScaled(38, 56));
+  lv_obj_set_flex_flow(row, stacked ? LV_FLEX_FLOW_ROW_WRAP : LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_pad_column(row, uiScaled(8, 12), LV_PART_MAIN);
+  lv_obj_set_style_pad_row(row, 4, LV_PART_MAIN);
   lv_obj_set_style_pad_left(row, name ? 0 : 10, LV_PART_MAIN);
   lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_PRESS_LOCK);
   lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_SCROLL_CHAIN_HOR | LV_OBJ_FLAG_GESTURE_BUBBLE);
 
   if (name) {
     lv_obj_t* name_label = lv_label_create(row);
-    lv_obj_set_width(name_label, uiScaled(82, 140));
+    lv_obj_set_width(name_label, stacked ? LV_PCT(100) : uiScaled(82, 140));
     lv_label_set_long_mode(name_label, LV_LABEL_LONG_DOT);
     lv_obj_add_style(name_label, &style_label_muted, LV_PART_MAIN);
     lv_label_set_text(name_label, name);
@@ -317,8 +321,9 @@ lv_obj_t* createLabeledSlider(lv_obj_t* parent,
   lv_obj_t* slider = lv_slider_create(row);
   lv_slider_set_range(slider, min, max);
   lv_slider_set_value(slider, value, LV_ANIM_OFF);
-  lv_obj_set_size(slider, name ? 140 : 190, uiScaled(12, 18));
-  lv_obj_set_flex_grow(slider, 1);
+  lv_obj_set_size(slider, stacked ? LV_PCT(76) : name ? 140 : 190, uiScaled(12, 18));
+  // flex_grow does not resolve inside a wrapping row, hence the percentages.
+  if (!stacked) lv_obj_set_flex_grow(slider, 1);
   lv_obj_add_flag(slider, LV_OBJ_FLAG_PRESS_LOCK);
   lv_obj_clear_flag(slider, LV_OBJ_FLAG_SCROLL_CHAIN_HOR | LV_OBJ_FLAG_GESTURE_BUBBLE);
   lv_obj_add_style(slider, &style_slider, LV_PART_MAIN);
@@ -329,7 +334,7 @@ lv_obj_t* createLabeledSlider(lv_obj_t* parent,
   lv_obj_add_event_cb(slider, cb, LV_EVENT_PRESS_LOST, user_data);
 
   *value_label = lv_label_create(row);
-  lv_obj_set_width(*value_label, uiScaled(34, 56));
+  lv_obj_set_width(*value_label, stacked ? LV_PCT(18) : uiScaled(34, 56));
   lv_obj_clear_flag(*value_label, LV_OBJ_FLAG_SCROLL_CHAIN_HOR | LV_OBJ_FLAG_GESTURE_BUBBLE);
   lv_label_set_text_fmt(*value_label, "%d", value);
   // Slider rows are also used inside top-level dialogs, which do not inherit
