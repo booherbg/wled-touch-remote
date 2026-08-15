@@ -1003,11 +1003,12 @@ void createUi() {
   // The compact CYD needs a capped preview width to preserve room for the
   // controller and status controls.
   lv_obj_set_size(peek_bar, uiScaled(130, 250), uiScaled(14, 22));
-#if WLED_SCREEN_WIDTH >= 480
-  // On the large panels, let the preview consume every pixel left between the
-  // target selector and status icons instead of holding it to 250 px.
-  lv_obj_set_flex_grow(peek_bar, 1);
-#endif
+  if (kLargeScreen || kPortraitScreen) {
+    // Let the preview consume every pixel left between the target selector and
+    // status icons: on the large panels because there is room to spare, on a
+    // 240 px portrait CYD because a fixed 130 px would not fit at all.
+    lv_obj_set_flex_grow(peek_bar, 1);
+  }
   lv_obj_set_style_bg_color(peek_bar, lv_color_hex(kColorBg), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(peek_bar, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_set_style_border_color(peek_bar, lv_color_hex(kColorBorder), LV_PART_MAIN);
@@ -1070,6 +1071,11 @@ void createUi() {
   lv_obj_set_style_border_side(tab_btns, LV_BORDER_SIDE_BOTTOM, LV_PART_ITEMS | LV_STATE_CHECKED);
   lv_obj_set_style_bg_color(tab_btns, lv_color_hex(kColorSurfaceRaised), LV_PART_ITEMS | LV_STATE_PRESSED);
   lv_obj_set_style_bg_opa(tab_btns, LV_OPA_50, LV_PART_ITEMS | LV_STATE_PRESSED);
+  if (kCompactPortrait) {
+    // Five tabs share 240 px; the body font no longer fits "Presets" in 48.
+    lv_obj_set_style_text_font(tab_btns, UI_FONT_SMALL, LV_PART_MAIN);
+    lv_obj_set_style_pad_hor(tab_btns, 0, LV_PART_ITEMS);
+  }
 
   lv_obj_t* live = lv_tabview_add_tab(main_tabs, "Power");
   presets_tab = lv_tabview_add_tab(main_tabs, "Presets");
