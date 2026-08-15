@@ -42,6 +42,8 @@ const char* autoPowerOffName(AutoPowerOff mode) {
       return "30 min";
     case AutoPowerOff::k60Min:
       return "60 min";
+    case AutoPowerOff::k10Sec:
+      return "10 sec (test)";
   }
   return "Never";
 }
@@ -49,6 +51,8 @@ const char* autoPowerOffName(AutoPowerOff mode) {
 AutoPowerOff nextAutoPowerOff(AutoPowerOff mode) {
   switch (mode) {
     case AutoPowerOff::kNever:
+      return AutoPowerOff::k10Sec;
+    case AutoPowerOff::k10Sec:
       return AutoPowerOff::k5Min;
     case AutoPowerOff::k5Min:
       return AutoPowerOff::k15Min;
@@ -74,6 +78,8 @@ uint32_t autoPowerOffDelayMs(AutoPowerOff mode) {
       return 30UL * 60UL * 1000UL;
     case AutoPowerOff::k60Min:
       return 60UL * 60UL * 1000UL;
+    case AutoPowerOff::k10Sec:
+      return 10UL * 1000UL;
   }
   return 0;
 }
@@ -92,7 +98,7 @@ void loadSettings() {
       idle_mode = prefs.getBool(kPrefsIdleOffKey, false) ? IdleMode::kOff : IdleMode::kDim;
     }
     const uint8_t saved_auto_off = prefs.getUChar(kPrefsAutoPowerOffKey, static_cast<uint8_t>(AutoPowerOff::kNever));
-    auto_power_off = saved_auto_off <= static_cast<uint8_t>(AutoPowerOff::k60Min)
+    auto_power_off = saved_auto_off <= static_cast<uint8_t>(AutoPowerOff::k10Sec)
                          ? static_cast<AutoPowerOff>(saved_auto_off)
                          : AutoPowerOff::kNever;
     info_seen = prefs.getBool(kPrefsInfoSeenKey, false);

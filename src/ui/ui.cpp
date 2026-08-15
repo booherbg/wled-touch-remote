@@ -327,11 +327,17 @@ void enterAutoPowerOffSleep() {
   // Dropping the radio is what makes the load light enough to trip the
   // IP5306's cutoff; deep sleep alone with Wi-Fi up would not be.
   WiFi.mode(WIFI_OFF);
-  // Safety net: this board has no wake source (no touch INT, the button is
-  // not on a GPIO). If the IP5306 does not drop the rail — clone chip, USB
-  // holding the load up — a timer wake keeps the device from sitting in deep
-  // sleep unwakeable: it boots after 60 s, finds no touch, and sleeps again.
-  esp_sleep_enable_timer_wakeup(60ULL * 1000000ULL);
+  // No wake source is armed — deliberately. A 60 s timer wake was considered
+  // and rejected: if the IP5306 cuts the rail (the intended outcome) there is
+  // no power and the timer never fires, and if it does not, the timer forces
+  // a full cold boot every 60 s (display init, Wi-Fi connect, several seconds
+  // at full draw) — roughly a 7% duty cycle at ~150 mA, averaging ~10 mA,
+  // against ~10 uA for plain deep sleep. And the hazard it guarded against
+  // does not exist: the power button is wired directly to the IP5306, which
+  // stays awake regardless of the ESP32's state — a ~10 s hold cuts power and
+  // a tap boots it, with the ESP32 in any state including deep sleep. So: if
+  // the rail drops, true power-off; if not, the board draws ~10 uA and looks
+  // dead until the button recovers it. Both acceptable; neither loops.
   esp_deep_sleep_start();
 #else
   // The simulator cannot sleep; behave like a cancel so the UI stays usable.

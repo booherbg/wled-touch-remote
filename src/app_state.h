@@ -136,6 +136,10 @@ enum class AutoPowerOff : uint8_t {
   k15Min,
   k30Min,
   k60Min,
+  // Bench-test value. Appended last: the setting persists to NVS as a
+  // uint8_t index, so inserting mid-enum would reinterpret stored values.
+  // Logical cycle order lives in nextAutoPowerOff().
+  k10Sec,
 };
 
 enum class StatusCode : uint8_t {
