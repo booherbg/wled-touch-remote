@@ -15,6 +15,7 @@
 #if !WLED_TOUCH_SIMULATOR
 #include <SPI.h>
 #include <Wire.h>
+#include <driver/gpio.h>
 #endif
 
 #if !WLED_TOUCH_SIMULATOR && WLED_PANEL_SPI
@@ -1095,6 +1096,32 @@ void finishDisplaySplash() {
   splash_visible = false;
 }
 bool displayHardwareReady() { return display_hardware_ready; }
+
+void displayPrepareForDeepSleep() {
+#if !WLED_TOUCH_SIMULATOR && WLED_PANEL_SPI
+  // The IP5306 only drops its rail when the whole board stays under ~45 mA,
+  // so quiet everything on it, not just the ESP32.
+  if (cyd_profile == CydProfile::kSt7789Cst816s || cyd_profile == CydProfile::kIli9341Ft5x06) {
+    // CST816S: 0x03 in 0xA5 is deep sleep until the next hardware reset.
+    Wire.beginTransmission(cyd_profile == CydProfile::kSt7789Cst816s ? CYD_TOUCH_ADDR : CYD_ALT_TOUCH_ADDR);
+    Wire.write(0xA5);
+    Wire.write(0x03);
+    Wire.endTransmission();
+  }
+  panel_spi.beginTransaction(SPISettings(8000000, MSBFIRST, SPI_MODE0));
+  spiCommand(0x28);  // DISPOFF
+  spiCommand(0x10);  // SLPIN
+  panel_spi.endTransaction();
+  delay(120);
+  // The LEDC PWM stops once the core sleeps and the pin would float; latch
+  // the backlight off for the whole sleep instead.
+  ledcDetach(cyd_backlight_pin);
+  pinMode(cyd_backlight_pin, OUTPUT);
+  digitalWrite(cyd_backlight_pin, CYD_BACKLIGHT_INVERT ? HIGH : LOW);
+  gpio_hold_en(static_cast<gpio_num_t>(cyd_backlight_pin));
+  gpio_deep_sleep_hold_en();
+#endif
+}
 bool displaySupportsBatteryMonitor() { return WLED_PANEL_SPI; }
 uint32_t displayTakeFlushMs() { const uint32_t total = flush_ms_accum; flush_ms_accum = 0; return total; }
 void displayUpdateIdle(uint32_t now) {

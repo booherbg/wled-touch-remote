@@ -324,6 +324,7 @@ void enterAutoPowerOffSleep() {
   Serial.println("Auto power off: entering deep sleep");
 #if !WLED_TOUCH_SIMULATOR
   displaySetBrightness(0);
+  displayPrepareForDeepSleep();
   // Dropping the radio is what makes the load light enough to trip the
   // IP5306's cutoff; deep sleep alone with Wi-Fi up would not be.
   WiFi.mode(WIFI_OFF);

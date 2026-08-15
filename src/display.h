@@ -16,6 +16,9 @@ void applyDisplayRotation();
 void touchActivity();
 void displayUpdateIdle(uint32_t now);
 void displayUpdateAutoPowerOff(uint32_t now);
+// Panel to sleep, touch controller to sleep, backlight pin latched off through
+// deep sleep. Only a cold boot undoes it.
+void displayPrepareForDeepSleep();
 // True blocks auto power-off entirely, not just for one timer period. Nothing
 // sets it today: the remote drives WLED's JSON API and only receives live
 // preview. It exists so a future streaming mode (ArtNet/DDP source) can hold
