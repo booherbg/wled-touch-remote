@@ -15,6 +15,12 @@ void displayRestart();
 void applyDisplayRotation();
 void touchActivity();
 void displayUpdateIdle(uint32_t now);
+void displayUpdateAutoPowerOff(uint32_t now);
+// True blocks auto power-off entirely, not just for one timer period. Nothing
+// sets it today: the remote drives WLED's JSON API and only receives live
+// preview. It exists so a future streaming mode (ArtNet/DDP source) can hold
+// the device awake for as long as the stream runs.
+bool autoPowerOffInhibited();
 uint32_t displayTakeFlushMs();
 void displayClear(uint16_t rgb565 = 0);
 void displaySetBrightness(uint8_t brightness);

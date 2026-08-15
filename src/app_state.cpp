@@ -5,6 +5,7 @@ uint8_t selected_preset = 0;
 uint8_t selected_effect_id = 255;
 bool display_flipped = false;
 IdleMode idle_mode = IdleMode::kDim;
+AutoPowerOff auto_power_off = AutoPowerOff::kNever;
 bool show_info_on_first_boot = false;
 
 lv_obj_t* main_tabs = nullptr;
@@ -20,6 +21,7 @@ lv_obj_t* conn_detail_label = nullptr;
 lv_obj_t* target_label = nullptr;
 lv_obj_t* orientation_label = nullptr;
 lv_obj_t* idle_label = nullptr;
+lv_obj_t* auto_power_off_label = nullptr;
 lv_obj_t* help_dialog = nullptr;
 
 #if WLED_CYD_ENABLE_BATTERY

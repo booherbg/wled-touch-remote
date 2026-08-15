@@ -59,6 +59,7 @@ constexpr const char* kPrefsNamespace = "wled-cyd";
 constexpr const char* kPrefsFlipKey = "flip";
 constexpr const char* kPrefsIdleOffKey = "idleOff";
 constexpr const char* kPrefsIdleModeKey = "idleMode";
+constexpr const char* kPrefsAutoPowerOffKey = "autoOff";
 constexpr const char* kPrefsInfoSeenKey = "infoSeen";
 constexpr const char* kPrefsHardwareProfileKey = "hwProfile";
 constexpr const char* kPrefsHardwareSetupVersionKey = "hwSetupVer";
@@ -126,6 +127,17 @@ enum class IdleMode : uint8_t {
   kEco,
 };
 
+// Inactivity interval after which the device puts itself into deep sleep.
+// Opt-in: powering the device down must never surprise a user, so the
+// default is kNever.
+enum class AutoPowerOff : uint8_t {
+  kNever,
+  k5Min,
+  k15Min,
+  k30Min,
+  k60Min,
+};
+
 enum class StatusCode : uint8_t {
   kBoot,
   kOffline,
@@ -148,6 +160,7 @@ extern uint8_t selected_preset;
 extern uint8_t selected_effect_id;
 extern bool display_flipped;
 extern IdleMode idle_mode;
+extern AutoPowerOff auto_power_off;
 extern bool show_info_on_first_boot;
 
 // ── LVGL widget handles ──────────────────────────────────────────────────────
@@ -165,6 +178,7 @@ extern lv_obj_t* conn_detail_label;
 extern lv_obj_t* target_label;
 extern lv_obj_t* orientation_label;
 extern lv_obj_t* idle_label;
+extern lv_obj_t* auto_power_off_label;
 extern lv_obj_t* help_dialog;
 
 #if WLED_CYD_ENABLE_BATTERY

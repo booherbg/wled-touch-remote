@@ -17,6 +17,7 @@ void updatePeekStrip();
 
 void updateOrientationLabel();
 void updateIdleLabel();
+void updateAutoPowerOffLabel();
 void updateConnLabel();
 void updateTargetLabel();
 
@@ -31,3 +32,8 @@ void onShutdown(lv_event_t* event);
 void goToSettings(lv_event_t* event);
 void onFlipDisplay(lv_event_t* event);
 void onToggleIdleAction(lv_event_t* event);
+void onToggleAutoPowerOff(lv_event_t* event);
+
+// Shows the cancellable countdown that precedes the inactivity deep sleep.
+// Called from displayUpdateAutoPowerOff once the configured interval elapses.
+void startAutoPowerOffUi();

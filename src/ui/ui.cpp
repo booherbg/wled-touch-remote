@@ -6,6 +6,10 @@
 #include "../wifi_link.h"
 #include "../wled_api.h"
 #include <Arduino.h>
+#if !WLED_TOUCH_SIMULATOR
+#include <WiFi.h>
+#include <esp_sleep.h>
+#endif
 #include <algorithm>
 #include <cstring>
 #include <string>
@@ -284,6 +288,72 @@ void startShutdownUi() {
 #endif
 }
 
+// ── Auto power off ────────────────────────────────────────────────────────────
+// The power button talks straight to the IP5306, so software cannot cut power
+// on this board. Instead the ESP32 deep sleeps; the load then falls far below
+// the IP5306's light-load cutoff and the chip drops the rail a few seconds
+// later, which is a genuine power-off the button can boot from.
+
+constexpr uint32_t kAutoPowerOffCountdownMs = 10000;
+
+lv_obj_t* auto_off_overlay = nullptr;
+lv_obj_t* auto_off_countdown_label = nullptr;
+lv_timer_t* auto_off_timer = nullptr;
+uint32_t auto_off_started_ms = 0;
+
+void closeAutoPowerOffOverlay() {
+  if (auto_off_timer) {
+    lv_timer_del(auto_off_timer);
+    auto_off_timer = nullptr;
+  }
+  if (auto_off_overlay) {
+    lv_obj_del(auto_off_overlay);
+    auto_off_overlay = nullptr;
+  }
+  auto_off_countdown_label = nullptr;
+}
+
+void cancelAutoPowerOff(lv_event_t*) {
+  closeAutoPowerOffOverlay();
+  // Restart the inactivity interval so the countdown does not reappear on the
+  // next loop iteration.
+  touchActivity();
+}
+
+void enterAutoPowerOffSleep() {
+  Serial.println("Auto power off: entering deep sleep");
+#if !WLED_TOUCH_SIMULATOR
+  displaySetBrightness(0);
+  // Dropping the radio is what makes the load light enough to trip the
+  // IP5306's cutoff; deep sleep alone with Wi-Fi up would not be.
+  WiFi.mode(WIFI_OFF);
+  // Safety net: this board has no wake source (no touch INT, the button is
+  // not on a GPIO). If the IP5306 does not drop the rail — clone chip, USB
+  // holding the load up — a timer wake keeps the device from sitting in deep
+  // sleep unwakeable: it boots after 60 s, finds no touch, and sleeps again.
+  esp_sleep_enable_timer_wakeup(60ULL * 1000000ULL);
+  esp_deep_sleep_start();
+#else
+  // The simulator cannot sleep; behave like a cancel so the UI stays usable.
+  closeAutoPowerOffOverlay();
+  touchActivity();
+#endif
+}
+
+void updateAutoPowerOffCountdown(lv_timer_t*) {
+  if (!auto_off_countdown_label) {
+    return;
+  }
+
+  const uint32_t elapsed_ms = millis() - auto_off_started_ms;
+  if (elapsed_ms >= kAutoPowerOffCountdownMs) {
+    enterAutoPowerOffSleep();
+    return;
+  }
+  lv_label_set_text_fmt(auto_off_countdown_label, "%u",
+                        unsigned((kAutoPowerOffCountdownMs - elapsed_ms + 999) / 1000));
+}
+
 // Live peek: renders the latest LED frame streamed from WLED into the top bar,
 // the same way the web UI's Peek strip works.
 void drawPeekBar(lv_event_t* event) {
@@ -432,6 +502,12 @@ void updateOrientationLabel() {
 void updateIdleLabel() {
   if (idle_label) {
     lv_label_set_text(idle_label, idleModeName(idle_mode));
+  }
+}
+
+void updateAutoPowerOffLabel() {
+  if (auto_power_off_label) {
+    lv_label_set_text(auto_power_off_label, autoPowerOffName(auto_power_off));
   }
 }
 
@@ -903,6 +979,70 @@ void onToggleIdleAction(lv_event_t*) {
   saveSettings();
   updateIdleLabel();
   touchActivity();
+}
+
+void onToggleAutoPowerOff(lv_event_t*) {
+  auto_power_off = nextAutoPowerOff(auto_power_off);
+  saveSettings();
+  updateAutoPowerOffLabel();
+  touchActivity();
+}
+
+void startAutoPowerOffUi() {
+  if (auto_off_overlay) {
+    return;
+  }
+
+  auto_off_started_ms = millis();
+  // The display idle timer has typically dimmed or blanked the screen long
+  // before this interval elapses; the countdown must be visible to cancel.
+  displaySetBrightness(UI_ACTIVE_BRIGHTNESS);
+
+  auto_off_overlay = lv_obj_create(lv_scr_act());
+  lv_obj_remove_style_all(auto_off_overlay);
+  lv_obj_set_size(auto_off_overlay, LV_PCT(100), LV_PCT(100));
+  lv_obj_set_style_bg_color(auto_off_overlay, lv_color_hex(kColorBg), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(auto_off_overlay, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_flex_flow(auto_off_overlay, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(auto_off_overlay, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_row(auto_off_overlay, 18, LV_PART_MAIN);
+  lv_obj_clear_flag(auto_off_overlay, LV_OBJ_FLAG_SCROLLABLE);
+  // A touch anywhere cancels, not only the button; waking to a countdown and
+  // tapping the screen must never let the device power off underneath it.
+  lv_obj_add_flag(auto_off_overlay, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(auto_off_overlay, cancelAutoPowerOff, LV_EVENT_CLICKED, nullptr);
+  lv_obj_move_foreground(auto_off_overlay);
+
+  lv_obj_t* title = lv_label_create(auto_off_overlay);
+  lv_label_set_text(title, "Auto power off");
+  lv_obj_set_style_text_color(title, lv_color_hex(kColorAccent), LV_PART_MAIN);
+  lv_obj_set_style_text_font(title, &lv_font_montserrat_20, LV_PART_MAIN);
+
+  auto_off_countdown_label = lv_label_create(auto_off_overlay);
+  lv_label_set_text(auto_off_countdown_label, "10");
+  lv_obj_set_style_text_color(auto_off_countdown_label, lv_color_hex(kColorText), LV_PART_MAIN);
+  // The 48 pt font costs ~50 KB of flash and esp32-cyd is within 3% of its
+  // partition limit; only use it where the shutdown overlay already links it.
+#if LV_FONT_MONTSERRAT_48 && WLED_CYD_ENABLE_SHUTDOWN
+  lv_obj_set_style_text_font(auto_off_countdown_label, &lv_font_montserrat_48, LV_PART_MAIN);
+#else
+  lv_obj_set_style_text_font(auto_off_countdown_label, &lv_font_montserrat_20, LV_PART_MAIN);
+#endif
+  lv_obj_set_style_text_align(auto_off_countdown_label, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+  lv_obj_set_size(auto_off_countdown_label, LV_PCT(100), 64);
+
+  lv_obj_t* cancel = lv_btn_create(auto_off_overlay);
+  lv_obj_add_style(cancel, &style_button, LV_PART_MAIN);
+  lv_obj_add_style(cancel, &style_button_pressed, LV_PART_MAIN | LV_STATE_PRESSED);
+  lv_obj_set_size(cancel, 104, 38);
+  lv_obj_add_event_cb(cancel, cancelAutoPowerOff, LV_EVENT_CLICKED, nullptr);
+
+  lv_obj_t* cancel_label = lv_label_create(cancel);
+  lv_label_set_text(cancel_label, "Cancel");
+  lv_obj_center(cancel_label);
+
+  auto_off_timer = lv_timer_create(updateAutoPowerOffCountdown, 100, nullptr);
+  updateAutoPowerOffCountdown(nullptr);
 }
 
 // ── UI entry point ────────────────────────────────────────────────────────────

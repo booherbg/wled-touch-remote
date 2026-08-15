@@ -3234,6 +3234,9 @@ void createSettingsTab(lv_obj_t* tab) {
   createSettingsRow(panel, "Inactivity", onToggleIdleAction, false, &idle_label);
   updateIdleLabel();
 
+  createSettingsRow(panel, "Auto power off", onToggleAutoPowerOff, false, &auto_power_off_label);
+  updateAutoPowerOffLabel();
+
   addLabel(panel, "Software Update");
   lv_obj_t* update_version = lv_label_create(panel);
   lv_obj_set_width(update_version, LV_PCT(100));

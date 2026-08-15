@@ -227,6 +227,7 @@ void loop() {
   updatePeekStrip();
 
   displayUpdateIdle(now);
+  displayUpdateAutoPowerOff(now);
   pollShutdownControl();
   lv_timer_handler();
   // Catch up with Peek immediately after a blocking UI/SPI render, before the

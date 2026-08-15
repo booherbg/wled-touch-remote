@@ -8,6 +8,8 @@
 
 #include "generated/wled_logo_png.h"
 #include "generated/version.h"
+#include "settings.h"
+#include "ui/ui.h"
 #include "wled_api.h"
 
 #if !WLED_TOUCH_SIMULATOR
@@ -1135,6 +1137,18 @@ void displayUpdateIdle(uint32_t now) {
     display_idle_applied = true;
     displaySetBrightness(idle_mode == IdleMode::kOff ? 0 : UI_IDLE_BRIGHTNESS);
   }
+}
+bool autoPowerOffInhibited() {
+  // See display.h: reserved for a future streaming mode. The controller has
+  // no state today that must keep the device awake beyond the touch timer.
+  return false;
+}
+void displayUpdateAutoPowerOff(uint32_t now) {
+  // Independent of the display idle timer above: the screen may dim at 30 s
+  // and the device power off at 15 min, both measured from the same touch.
+  if (auto_power_off == AutoPowerOff::kNever) return;
+  if (autoPowerOffInhibited()) return;
+  if (now - last_touch_ms >= autoPowerOffDelayMs(auto_power_off)) startAutoPowerOffUi();
 }
 void displayReadLineRgb888(uint16_t y, uint8_t* rgb, uint16_t width) { for (uint16_t x = 0; x < width; ++x) { uint16_t p = 0;
 #if WLED_TOUCH_SIMULATOR

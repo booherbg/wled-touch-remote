@@ -30,6 +30,54 @@ IdleMode nextIdleMode(IdleMode mode) {
   return IdleMode::kDim;
 }
 
+const char* autoPowerOffName(AutoPowerOff mode) {
+  switch (mode) {
+    case AutoPowerOff::kNever:
+      return "Never";
+    case AutoPowerOff::k5Min:
+      return "5 min";
+    case AutoPowerOff::k15Min:
+      return "15 min";
+    case AutoPowerOff::k30Min:
+      return "30 min";
+    case AutoPowerOff::k60Min:
+      return "60 min";
+  }
+  return "Never";
+}
+
+AutoPowerOff nextAutoPowerOff(AutoPowerOff mode) {
+  switch (mode) {
+    case AutoPowerOff::kNever:
+      return AutoPowerOff::k5Min;
+    case AutoPowerOff::k5Min:
+      return AutoPowerOff::k15Min;
+    case AutoPowerOff::k15Min:
+      return AutoPowerOff::k30Min;
+    case AutoPowerOff::k30Min:
+      return AutoPowerOff::k60Min;
+    case AutoPowerOff::k60Min:
+      return AutoPowerOff::kNever;
+  }
+  return AutoPowerOff::kNever;
+}
+
+uint32_t autoPowerOffDelayMs(AutoPowerOff mode) {
+  switch (mode) {
+    case AutoPowerOff::kNever:
+      return 0;
+    case AutoPowerOff::k5Min:
+      return 5UL * 60UL * 1000UL;
+    case AutoPowerOff::k15Min:
+      return 15UL * 60UL * 1000UL;
+    case AutoPowerOff::k30Min:
+      return 30UL * 60UL * 1000UL;
+    case AutoPowerOff::k60Min:
+      return 60UL * 60UL * 1000UL;
+  }
+  return 0;
+}
+
 void loadSettings() {
   bool info_seen = false;
   Preferences prefs;
@@ -43,6 +91,10 @@ void loadSettings() {
     } else {
       idle_mode = prefs.getBool(kPrefsIdleOffKey, false) ? IdleMode::kOff : IdleMode::kDim;
     }
+    const uint8_t saved_auto_off = prefs.getUChar(kPrefsAutoPowerOffKey, static_cast<uint8_t>(AutoPowerOff::kNever));
+    auto_power_off = saved_auto_off <= static_cast<uint8_t>(AutoPowerOff::k60Min)
+                         ? static_cast<AutoPowerOff>(saved_auto_off)
+                         : AutoPowerOff::kNever;
     info_seen = prefs.getBool(kPrefsInfoSeenKey, false);
     prefs.end();
   }
@@ -55,6 +107,7 @@ void loadSettings() {
 #endif
   Serial.printf("Display orientation: %s\n", display_flipped ? "flipped" : "normal");
   Serial.printf("Display idle action: %s\n", idleModeName(idle_mode));
+  Serial.printf("Auto power off: %s\n", autoPowerOffName(auto_power_off));
 }
 
 void markInfoTabSeen() {
@@ -75,6 +128,7 @@ void saveSettings() {
   if (prefs.begin(kPrefsNamespace, false)) {
     prefs.putBool(kPrefsFlipKey, display_flipped);
     prefs.putUChar(kPrefsIdleModeKey, static_cast<uint8_t>(idle_mode));
+    prefs.putUChar(kPrefsAutoPowerOffKey, static_cast<uint8_t>(auto_power_off));
     prefs.end();
   }
 }
