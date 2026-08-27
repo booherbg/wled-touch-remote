@@ -2655,7 +2655,12 @@ void onPresetTableClicked(lv_event_t* event) {
   if (row == LV_TABLE_CELL_NONE || col == LV_TABLE_CELL_NONE || row >= presets.size()) return;
 
   const wled::PresetInfo& preset = presets[row];
-  if (col == 1) {
+#if UNGLUED_REMOTE
+  const bool allowEdit = false;
+#else
+  const bool allowEdit = true;
+#endif
+  if (col == 1 && allowEdit) {
     openRenamePresetNameDialog(preset.id);
   } else {
     selected_preset = preset.id;
@@ -2710,7 +2715,12 @@ void refreshPresetTable() {
       if (preset.name.empty()) lv_table_set_cell_value_fmt(preset_table, row, 0, "Preset %u", unsigned(preset.id));
       else lv_table_set_cell_value(preset_table, row, 0, preset.name.c_str());
       lv_table_add_cell_ctrl(preset_table, row, 0, LV_TABLE_CELL_CTRL_TEXT_CROP);
+#if UNGLUED_REMOTE
+      // Guests pick presets; renaming them is crew business (admin gate).
+      lv_table_set_cell_value(preset_table, row, 1, "");
+#else
       lv_table_set_cell_value(preset_table, row, 1, LV_SYMBOL_EDIT);
+#endif
     }
     lv_obj_add_flag(preset_empty_hint, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(preset_table, LV_OBJ_FLAG_HIDDEN);
@@ -2766,6 +2776,9 @@ void createPresetsTab(lv_obj_t* tab) {
   lv_obj_add_event_cb(preset_table, onPresetTableClicked, LV_EVENT_VALUE_CHANGED, nullptr);
   lv_obj_add_event_cb(preset_table, onPresetTableDrawPart, LV_EVENT_DRAW_PART_BEGIN, nullptr);
   add_preset_button = lv_btn_create(panel);
+#if UNGLUED_REMOTE
+  lv_obj_add_flag(add_preset_button, LV_OBJ_FLAG_HIDDEN);
+#endif
   styleButton(add_preset_button);
   lv_obj_set_size(add_preset_button, LV_PCT(100), uiScaled(38, 54));
   lv_obj_add_event_cb(add_preset_button, openNewPresetNameDialog, LV_EVENT_CLICKED, nullptr);
@@ -2787,6 +2800,10 @@ lv_obj_t* music_now_label = nullptr;
 lv_obj_t* music_status_label = nullptr;
 lv_obj_t* music_track_table = nullptr;
 lv_obj_t* music_palette_table = nullptr;
+lv_obj_t* music_lane_row = nullptr;
+lv_obj_t* music_lane_buttons[loom::kMaxLanes] = {};
+lv_obj_t* music_glow_slider = nullptr;
+lv_obj_t* music_glow_value = nullptr;
 uint32_t music_seen_generation = 0;
 
 void refreshMusicUiIfChanged();
@@ -2821,6 +2838,27 @@ void onMusicPaletteClicked(lv_event_t* event) {
   refreshMusicUiIfChanged();
 }
 
+void setHomeRowHidden(lv_obj_t* row, bool hidden);
+
+void onMusicNext(lv_event_t*) {
+  if (loom::state().valid) loom::requestNext();
+}
+
+void onMusicLanePulse(lv_event_t* event) {
+  const uintptr_t index = reinterpret_cast<uintptr_t>(lv_event_get_user_data(event));
+  const loom::State& st = loom::state();
+  if (index < st.laneCount) loom::requestPulse(st.lanes[index].id);
+}
+
+void onMusicGlow(lv_event_t* event) {
+  static uint32_t last_send_ms = 0;
+  const int value = lv_slider_get_value(lv_event_get_target(event));
+  if (music_glow_value) lv_label_set_text_fmt(music_glow_value, "%d", value);
+  if (shouldSendSliderValue(lv_event_get_code(event), last_send_ms)) {
+    loom::requestGlow(uint8_t(value));
+  }
+}
+
 void refreshMusicTab() {
   if (!music_track_table) return;
   const loom::State& st = loom::state();
@@ -2847,6 +2885,30 @@ void refreshMusicTab() {
     lv_label_set_text(music_now_label, "Pick a track below");
   }
   lv_label_set_text(music_status_label, st.status);
+
+  // The toys only mean something while a show is up; when idle the track
+  // list is the whole point and stays at the top of the page.
+  const bool showToys = st.track[0] != 0;
+  setHomeRowHidden(lv_obj_get_parent(music_glow_slider), !showToys);
+
+  // Lane chips: name + a lit background while the instrument is "hot".
+  for (uint8_t i = 0; i < loom::kMaxLanes; ++i) {
+    lv_obj_t* chip = music_lane_buttons[i];
+    if (!chip) continue;
+    const bool used = i < st.laneCount;
+    setHomeRowHidden(chip, !used);
+    if (!used) continue;
+    lv_label_set_text(lv_obj_get_child(chip, 0), st.lanes[i].name);
+    lv_obj_set_style_bg_color(chip, lv_color_hex(st.lanes[i].hot ? kColorAccent : kColorSurfaceRaised),
+                              LV_PART_MAIN);
+    lv_obj_set_style_text_color(lv_obj_get_child(chip, 0),
+                                lv_color_hex(st.lanes[i].hot ? 0x062029 : kColorTextMuted), LV_PART_MAIN);
+  }
+  setHomeRowHidden(music_lane_row, !showToys || st.laneCount == 0);
+  if (music_glow_slider && !lv_obj_has_state(music_glow_slider, LV_STATE_PRESSED)) {
+    lv_slider_set_value(music_glow_slider, st.glow, LV_ANIM_OFF);
+    if (music_glow_value) lv_label_set_text_fmt(music_glow_value, "%u", unsigned(st.glow));
+  }
 
   lv_table_set_row_cnt(music_track_table, st.trackCount ? st.trackCount : 1);
   if (!st.trackCount) lv_table_set_cell_value(music_track_table, 0, 0, "No tracks yet");
@@ -3045,11 +3107,49 @@ void createMusicTab(lv_obj_t* tab) {
   lv_label_set_text(music_play_label, LV_SYMBOL_PLAY);
   lv_obj_center(music_play_label);
 
+  lv_obj_t* next = lv_btn_create(now_row);
+  styleButton(next);
+  lv_obj_set_size(next, 40, 40);
+  lv_obj_add_event_cb(next, onMusicNext, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* next_label = lv_label_create(next);
+  lv_label_set_text(next_label, LV_SYMBOL_NEXT);
+  lv_obj_center(next_label);
+
   music_now_label = lv_label_create(now_row);
   lv_obj_set_flex_grow(music_now_label, 1);
   lv_label_set_long_mode(music_now_label, LV_LABEL_LONG_DOT);
   lv_obj_set_style_text_color(music_now_label, lv_color_hex(kColorText), LV_PART_MAIN);
   lv_label_set_text(music_now_label, "Nothing playing");
+
+  // Lane chips: loom's "tap it and the tent answers" toy. Hidden until a
+  // show reports its instruments.
+  music_lane_row = lv_obj_create(panel);
+  lv_obj_remove_style_all(music_lane_row);
+  lv_obj_set_size(music_lane_row, LV_PCT(100), LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(music_lane_row, LV_FLEX_FLOW_ROW_WRAP);
+  lv_obj_set_style_pad_column(music_lane_row, 6, LV_PART_MAIN);
+  lv_obj_set_style_pad_row(music_lane_row, 6, LV_PART_MAIN);
+  lv_obj_clear_flag(music_lane_row, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(music_lane_row, LV_OBJ_FLAG_HIDDEN);
+  for (uint8_t i = 0; i < loom::kMaxLanes; ++i) {
+    lv_obj_t* chip = lv_btn_create(music_lane_row);
+    lv_obj_set_style_bg_color(chip, lv_color_hex(kColorSurfaceRaised), LV_PART_MAIN);
+    lv_obj_set_style_radius(chip, 14, LV_PART_MAIN);
+    lv_obj_set_style_pad_hor(chip, 10, LV_PART_MAIN);
+    lv_obj_set_style_pad_ver(chip, 6, LV_PART_MAIN);
+    lv_obj_add_flag(chip, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_event_cb(chip, onMusicLanePulse, LV_EVENT_CLICKED,
+                        reinterpret_cast<void*>(static_cast<uintptr_t>(i)));
+    lv_obj_t* chip_label = lv_label_create(chip);
+    lv_obj_set_style_text_font(chip_label, UI_FONT_SMALL, LV_PART_MAIN);
+    lv_obj_set_style_text_color(chip_label, lv_color_hex(kColorTextMuted), LV_PART_MAIN);
+    lv_label_set_text(chip_label, "");
+    lv_obj_center(chip_label);
+    music_lane_buttons[i] = chip;
+  }
+
+  music_glow_slider = createLabeledSlider(panel, "Glow", 0, 100, 80, onMusicGlow, &music_glow_value);
+  lv_obj_add_flag(lv_obj_get_parent(music_glow_slider), LV_OBJ_FLAG_HIDDEN);
 
   music_track_table = makeMusicTable(panel, onMusicTrackClicked);
 
@@ -3639,6 +3739,13 @@ void simulatorOpenFxControls() {
 
 // Layout audit hooks: one opener per modal so a headless run can screenshot
 // every dialog without depending on tap coordinates.
+#if UNGLUED_REMOTE
+void simulatorLoomPlayFirst() {
+  loom::requestPlay(0);
+  refreshMusicUiIfChanged();
+}
+#endif
+
 void simulatorOpenDialog(SimulatorDialog dialog) {
   switch (dialog) {
     case SimulatorDialog::kTargets: showTargetDialog(); break;

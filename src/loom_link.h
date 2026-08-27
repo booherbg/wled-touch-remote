@@ -17,6 +17,14 @@ constexpr uint8_t kMaxTracks = 12;    // server caps the setlist at 12
 constexpr uint8_t kMaxPalettes = 16;
 constexpr uint8_t kNameLength = 48;   // display strings are truncated to fit
 
+constexpr uint8_t kMaxLanes = 8;
+
+struct Lane {
+  char id[20] = {};
+  char name[20] = {};
+  bool hot = false;  // fired within loom's 2 s window
+};
+
 struct State {
   bool valid = false;      // a poll has succeeded since the last connection loss
   bool playing = false;
@@ -29,6 +37,9 @@ struct State {
   char tracks[kMaxTracks][kNameLength + 1] = {};
   uint8_t paletteCount = 0;
   char palettes[kMaxPalettes][kNameLength + 1] = {};
+  uint8_t glow = 80;  // engine brightness 0-100
+  uint8_t laneCount = 0;
+  Lane lanes[kMaxLanes];
 };
 
 void begin();
@@ -51,6 +62,9 @@ void requestPlay(uint8_t index);
 void requestResume();
 void requestPause();
 void requestPalette(const char* name);  // nullptr = "own" (clear the override)
+void requestNext();
+void requestGlow(uint8_t value);        // 0-100, eased server-side
+void requestPulse(const char* laneId);  // fire that instrument's light once
 
 }  // namespace loom
 

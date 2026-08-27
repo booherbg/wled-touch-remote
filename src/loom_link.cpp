@@ -54,7 +54,7 @@ uint32_t g_resetFiredAt = 0;
 
 #if !WLED_TOUCH_SIMULATOR
 
-enum class Op : uint8_t { kPoll, kPlay, kResume, kPause, kPalette };
+enum class Op : uint8_t { kPoll, kPlay, kResume, kPause, kPalette, kNext, kGlow, kPulse };
 struct Job {
   Op op;
   uint8_t index;
@@ -105,6 +105,17 @@ bool parseState(Stream& body, State& out) {
     copyString(out.tracks[out.trackCount], sizeof(out.tracks[0]), t["name"].as<const char*>());
     ++out.trackCount;
   }
+  const int glow = doc["glow"].is<int>() ? doc["glow"].as<int>() : 80;
+  out.glow = uint8_t(glow < 0 ? 0 : glow > 100 ? 100 : glow);
+  out.laneCount = 0;
+  for (JsonObjectConst lane : doc["lanes"].as<JsonArrayConst>()) {
+    if (out.laneCount >= kMaxLanes) break;
+    Lane& slot = out.lanes[out.laneCount];
+    copyString(slot.id, sizeof(slot.id), lane["id"].as<const char*>());
+    copyString(slot.name, sizeof(slot.name), lane["name"].as<const char*>());
+    slot.hot = lane["hot"].as<int>() != 0;
+    ++out.laneCount;
+  }
   return true;
 }
 
@@ -150,6 +161,15 @@ void workerTask(void*) {
         break;
       case Op::kResume: path = "/api/remote/play"; break;
       case Op::kPause: path = "/api/remote/pause"; break;
+      case Op::kNext: path = "/api/remote/next"; break;
+      case Op::kGlow:
+        path = "/api/remote/glow";
+        snprintf(body, sizeof(body), "{\"v\":%u}", unsigned(job.index));
+        break;
+      case Op::kPulse:
+        path = "/api/remote/pulse";
+        snprintf(body, sizeof(body), "{\"id\":\"%s\"}", job.name);
+        break;
       case Op::kPalette:
         path = "/api/remote/palette";
         if (job.clearPalette) snprintf(body, sizeof(body), "{\"name\":null}");
@@ -303,6 +323,13 @@ void simFill() {
   if (!g_state.palette[0]) copyString(g_state.palette, sizeof(g_state.palette), "own");
   copyString(g_state.status, sizeof(g_state.status), "8 lights connected · all good");
   g_state.dur = 421;
+  static const char* kLanes[] = {"moments", "kick", "snare", "bass", "hats"};
+  g_state.laneCount = 5;
+  for (uint8_t i = 0; i < 5; ++i) {
+    copyString(g_state.lanes[i].id, sizeof(g_state.lanes[0].id), kLanes[i]);
+    copyString(g_state.lanes[i].name, sizeof(g_state.lanes[0].name), kLanes[i]);
+  }
+  g_state.glow = 80;
 }
 
 }  // namespace
@@ -332,6 +359,20 @@ void requestPause() { g_state.playing = false; ++g_generation; }
 void requestPalette(const char* name) {
   copyString(g_state.palette, sizeof(g_state.palette), name ? name : "own");
   ++g_generation;
+}
+void requestNext() {
+  if (!g_state.trackCount) return;
+  uint8_t current = 0;
+  for (uint8_t i = 0; i < g_state.trackCount; ++i) {
+    if (!strcmp(g_state.track, g_state.tracks[i])) { current = i; break; }
+  }
+  requestPlay(uint8_t((current + 1) % g_state.trackCount));
+}
+void requestGlow(uint8_t value) { g_state.glow = value > 100 ? 100 : value; ++g_generation; }
+void requestPulse(const char* laneId) {
+  for (uint8_t i = 0; i < g_state.laneCount; ++i) {
+    if (!strcmp(g_state.lanes[i].id, laneId)) { g_state.lanes[i].hot = true; ++g_generation; }
+  }
 }
 
 #else  // device
@@ -370,6 +411,14 @@ void requestPalette(const char* name) {
   Job j = makeJob(Op::kPalette);
   j.clearPalette = name == nullptr;
   if (name) snprintf(j.name, sizeof(j.name), "%s", name);
+  enqueue(j);
+}
+void requestNext() { enqueue(makeJob(Op::kNext)); }
+void requestGlow(uint8_t value) { Job j = makeJob(Op::kGlow); j.index = value > 100 ? 100 : value; enqueue(j); }
+void requestPulse(const char* laneId) {
+  if (!laneId || !laneId[0]) return;
+  Job j = makeJob(Op::kPulse);
+  snprintf(j.name, sizeof(j.name), "%s", laneId);
   enqueue(j);
 }
 

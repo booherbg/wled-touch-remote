@@ -34,6 +34,9 @@ void createBatteryIndicator(lv_obj_t* parent);
 // Test hooks: open the modals directly so automated sim tests don't depend on
 // tap coordinates.
 void simulatorOpenFxControls();
+#if UNGLUED_REMOTE
+void simulatorLoomPlayFirst();
+#endif
 enum class SimulatorDialog : uint8_t { kTargets, kWifi, kHotspot, kHelp, kPresetName, kFirmwareUpdate };
 void simulatorOpenDialog(SimulatorDialog dialog);
 #endif

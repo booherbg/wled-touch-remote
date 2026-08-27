@@ -24,6 +24,7 @@ extern void simulatorRunFrames(uint16_t frames);
 extern bool simulatorSaveBmp(const char* path);
 extern void simulatorSetTouch(bool down, int16_t x, int16_t y);
 extern void simulatorOpenFxControls();
+extern void simulatorLoomPlayFirst();
 enum class SimulatorDialog : uint8_t { kTargets, kWifi, kHotspot, kHelp, kPresetName, kFirmwareUpdate };
 extern void simulatorOpenDialog(SimulatorDialog dialog);
 
@@ -129,7 +130,7 @@ void saveAuditScreenshots() {
   // mini player, then the admin gate.
   simulatorSetTab(3);
   simulatorRunFrames(30);
-  tapAt(kScreenWidth / 2, 170);  // first track row
+  simulatorLoomPlayFirst();
   simulatorRunFrames(40);
   simulatorSaveBmp("screenshots/audit-music-playing.bmp");
   tapAt(kScreenWidth - 60, 60);  // Colors sub-tab
