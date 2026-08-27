@@ -666,6 +666,22 @@ void applyLivenessProbeResult(const AccessPointProbeResult& result, uint32_t now
 }
 #endif
 
+// Bench diagnostics: a wedge that needs a hard restart is either a crash (the
+// boot banner and backtrace land in the log) or heap exhaustion (visible as a
+// steady downward trend here before the silence).
+void logHeapHealth(uint32_t now) {
+#if !WLED_TOUCH_SIMULATOR
+  static uint32_t last = 0;
+  if (now - last < 60000) return;
+  last = now;
+  Serial.printf("[HEAP] free=%u minfree=%u maxblock=%u\n",
+                unsigned(ESP.getFreeHeap()), unsigned(ESP.getMinFreeHeap()),
+                unsigned(ESP.getMaxAllocHeap()));
+#else
+  (void)now;
+#endif
+}
+
 void probeDeviceLiveness(uint32_t now) {
 #if !WLED_TOUCH_SIMULATOR
   if (!g_accessPointProbeJobs || g_accessPointProbeInFlight || wifilink::accessPointActive()) return;
@@ -2098,6 +2114,7 @@ void loop(uint32_t now) {
   pumpAccessPointProbeResults(now);
   probeAccessPointClients(now);
   probeDeviceLiveness(now);
+  logHeapHealth(now);
   checkSocket(now);
   pumpSocket();
   if (g_wsConnected) {
