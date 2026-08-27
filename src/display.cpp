@@ -905,6 +905,8 @@ void readTouch(lv_indev_drv_t*, lv_indev_data_t* data) {
 void simulatorSetTouch(bool down, int16_t x, int16_t y) { sim_touch_down = down; sim_touch_x = x; sim_touch_y = y; }
 #endif
 
+uint32_t displayLastTouchMs() { return last_touch_ms; }
+
 void touchActivity() {
   last_touch_ms = millis();
   const bool waking_from_backlight_off =

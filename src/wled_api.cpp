@@ -33,7 +33,13 @@ namespace {
 
 constexpr size_t kMaxDevices = 6;
 constexpr size_t kMaxDeviceAliasLength = 32;
+#if UNGLUED_REMOTE
+// Multi-segment commands list every segment explicitly; twelve ids at ~20
+// bytes each plus framing needs more room than the stock single-segment JSON.
+constexpr size_t kMaxRequestLength = 336;
+#else
 constexpr size_t kMaxRequestLength = 192;
+#endif
 constexpr size_t kTransactionQueueSize = 8;
 constexpr uint16_t kWledPort = 80;
 // WLED's ESP32 WebSocket Peek stream can contain 1,024 LEDs at 25 fps.  The
@@ -331,6 +337,18 @@ void applyState(Model& model, JsonObjectConst state, JsonObjectConst info,
     const int main = state["mainseg"].is<int>() ? state["mainseg"].as<int>() : model.mainSegmentId;
     JsonArrayConst segments = state["seg"].as<JsonArrayConst>();
     JsonObjectConst segment;
+#if UNGLUED_REMOTE
+    if (!segments.isNull()) {
+      model.segmentCount = 0;
+      for (JsonObjectConst candidate : segments) {
+        if (model.segmentCount >= sizeof(model.segmentIds)) break;
+        // WLED marks deleted segments with stop == 0; skip them.
+        if (candidate["stop"].is<int>() && candidate["stop"].as<int>() == 0) continue;
+        if (!candidate["id"].is<int>()) continue;
+        model.segmentIds[model.segmentCount++] = candidate["id"].as<uint8_t>();
+      }
+    }
+#endif
     for (JsonObjectConst candidate : segments) {
       if (candidate["id"].is<int>() && candidate["id"].as<int>() == main) { segment = candidate; break; }
     }
@@ -369,10 +387,11 @@ uint8_t onlineTargetMask() {
   return mask;
 }
 
-bool queueTransaction(const char* json, RequestKey key, bool targetMain = false) {
+bool queueTransaction(const char* json, RequestKey key, bool targetMain = false,
+                      uint8_t targetsOverride = 0) {
   // A local command is about to change the scene; resample a parked stream.
   g_liveParked = false;
-  const uint8_t targets = onlineTargetMask();
+  const uint8_t targets = targetsOverride ? targetsOverride : onlineTargetMask();
   const size_t length = json ? strnlen(json, kMaxRequestLength) : 0;
   if (!targets || !length || length >= kMaxRequestLength) return false;
   for (uint8_t i = 0; i < g_transactionCount; ++i) {
@@ -2367,11 +2386,65 @@ void savePreset(uint8_t id, const char* name) {
   if (g_focusDevice < g_deviceCount) g_model = g_devices[g_focusDevice].model;
   g_catalogRev++;
 }
+#if UNGLUED_REMOTE
+// Emits {"seg":[{"id":0,<fields>},{"id":1,<fields>},...],"v":true} covering
+// every segment the focused controller reported, so a tap changes the whole
+// tent no matter what selection state a preset left behind. Falls back to the
+// stock main-segment form until a state has been seen.
+bool buildAllSegments(char* out, size_t outSize, const char* fields) {
+  const uint8_t count = g_model.segmentCount;
+  if (!count) return false;
+  size_t used = snprintf(out, outSize, "{\"seg\":[");
+  for (uint8_t i = 0; i < count && used < outSize; ++i) {
+    used += snprintf(out + used, outSize - used, "%s{\"id\":%u,%s}",
+                     i ? "," : "", unsigned(g_model.segmentIds[i]), fields);
+  }
+  if (used < outSize) used += snprintf(out + used, outSize - used, "],\"v\":true}");
+  return used < outSize;
+}
+
+void sendSegmentFields(const char* fields, RequestKey key) {
+  char json[kMaxRequestLength];
+  if (buildAllSegments(json, sizeof(json), fields)) {
+    queueTransaction(json, key);
+    return;
+  }
+  snprintf(json, sizeof(json), "{\"seg\":[{%s}],\"v\":true}", fields);
+  queueTransaction(json, key, true);
+}
+
+void setEffect(uint8_t id) { char fields[24]; snprintf(fields, sizeof(fields), "\"fx\":%u", id); sendSegmentFields(fields, RequestKey::kEffect); }
+void setPalette(uint8_t id) { char fields[24]; snprintf(fields, sizeof(fields), "\"pal\":%u", id); sendSegmentFields(fields, RequestKey::kPalette); }
+
+void resetAllToPreset(uint8_t id) {
+  uint8_t targets = 0;
+  for (size_t i = 0; i < g_deviceCount; ++i) {
+    if (g_devices[i].model.online) targets |= uint8_t(1U << i);
+  }
+  if (!targets) return;
+  char json[40];
+  snprintf(json, sizeof(json), "{\"ps\":%u,\"v\":true}", id);
+  queueTransaction(json, RequestKey::kPreset, false, targets);
+}
+#else
 void setEffect(uint8_t id) { char json[48]; snprintf(json, sizeof(json), "{\"seg\":[{\"fx\":%u}],\"v\":true}", id); queueTransaction(json, RequestKey::kEffect, true); }
 void setPalette(uint8_t id) { char json[48]; snprintf(json, sizeof(json), "{\"seg\":[{\"pal\":%u}],\"v\":true}", id); queueTransaction(json, RequestKey::kPalette, true); }
+#endif
+#if UNGLUED_REMOTE
+void setColor(uint8_t r, uint8_t g, uint8_t b) { char fields[36]; snprintf(fields, sizeof(fields), "\"col\":[[%u,%u,%u]]", r, g, b); sendSegmentFields(fields, RequestKey::kColor); }
+void setEffectParams(int speed, int intensity) {
+  char fields[32];
+  int used = 0;
+  if (speed >= 0) used += snprintf(fields + used, sizeof(fields) - used, "\"sx\":%d", speed);
+  if (intensity >= 0) used += snprintf(fields + used, sizeof(fields) - used, "%s\"ix\":%d", used ? "," : "", intensity);
+  if (used) sendSegmentFields(fields, RequestKey::kEffectParams);
+}
+void setCustomParam(uint8_t index, uint8_t value) { if (index >= 1 && index <= 3) { char fields[16]; snprintf(fields, sizeof(fields), "\"c%u\":%u", index, value); sendSegmentFields(fields, index == 1 ? RequestKey::kCustom1 : index == 2 ? RequestKey::kCustom2 : RequestKey::kCustom3); } }
+#else
 void setColor(uint8_t r, uint8_t g, uint8_t b) { char json[64]; snprintf(json, sizeof(json), "{\"seg\":[{\"col\":[[%u,%u,%u]]}],\"v\":true}", r, g, b); queueTransaction(json, RequestKey::kColor, true); }
 void setEffectParams(int speed, int intensity) { char json[64]; const int n = snprintf(json, sizeof(json), "{\"seg\":[{%s%s}],\"v\":true}", speed >= 0 ? "\"sx\":" : "", speed >= 0 ? std::to_string(speed).c_str() : ""); if (intensity >= 0 && n > 0) { char value[20]; snprintf(value, sizeof(value), "%s\"ix\":%d", speed >= 0 ? "," : "", intensity); char* place = strstr(json, "}]"); if (place) { const size_t used = size_t(place - json); snprintf(json + used, sizeof(json) - used, "%s}],\"v\":true}", value); } } queueTransaction(json, RequestKey::kEffectParams, true); }
 void setCustomParam(uint8_t index, uint8_t value) { if (index >= 1 && index <= 3) { char json[48]; snprintf(json, sizeof(json), "{\"seg\":[{\"c%u\":%u}],\"v\":true}", index, value); queueTransaction(json, index == 1 ? RequestKey::kCustom1 : index == 2 ? RequestKey::kCustom2 : RequestKey::kCustom3, true); } }
+#endif
 void sendRaw(const char* json) { queueTransaction(json, RequestKey::kRaw); }
 void setLivePeek(bool on) {
   g_liveWanted = on;

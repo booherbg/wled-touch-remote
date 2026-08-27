@@ -28,6 +28,12 @@ struct Model {
   uint8_t custom2 = 128;
   uint8_t custom3 = 16;
   uint32_t color = 0xFFFFFF; // primary colour of the main segment, 0xRRGGBB
+#if UNGLUED_REMOTE
+  // Active segment ids from the last state, so commands can address each one
+  // explicitly (the octa tent runs one segment per leg).
+  uint8_t segmentIds[12] = {};
+  uint8_t segmentCount = 0;
+#endif
   std::string name;          // WLED instance name (info.name)
   // Effect and palette catalogs are baked in (generated/wled_catalog.h); only presets,
   // which are per-instance, are fetched over the API.
@@ -108,6 +114,11 @@ void setPower(bool on);
 void togglePower();
 void setBrightness(uint8_t bri);
 void applyPreset(uint8_t id);
+#if UNGLUED_REMOTE
+// Sends preset `id` to every online controller regardless of the focused /
+// "all" toggle. Used by the loom idle reset.
+void resetAllToPreset(uint8_t id);
+#endif
 void savePreset(uint8_t id, const char* name);
 void setEffect(uint8_t fxId);
 void setPalette(uint8_t palId);

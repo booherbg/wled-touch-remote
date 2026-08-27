@@ -4,6 +4,7 @@
 #include "../settings.h"
 #include "../BatteryMonitor.h"
 #include "../wifi_link.h"
+#include "../loom_link.h"
 #include "../wled_api.h"
 #include <Arduino.h>
 #include <algorithm>
@@ -27,7 +28,11 @@ int8_t header_wifi_bars_lit = -1;
 uint32_t header_wifi_color = UINT32_MAX;
 int8_t header_wifi_offline = -1;
 constexpr uint8_t kFxTabIndex = 2;
+#if UNGLUED_REMOTE
+constexpr uint8_t kColorsTabIndex = 4;
+#else
 constexpr uint8_t kColorsTabIndex = 3;
+#endif
 #if WLED_CYD_ENABLE_SHUTDOWN
 lv_obj_t* shutdown_overlay = nullptr;
 lv_obj_t* shutdown_countdown_label = nullptr;
@@ -41,7 +46,100 @@ uint32_t shutdown_last_debug_status_ms = 0;
 
 
 // Re-centers the FX list whenever the user navigates back to the FX tab.
+#if UNGLUED_REMOTE
+// ── Admin gate ────────────────────────────────────────────────────────────────
+// The settings tab hides behind a friendly speed bump so event guests do not
+// wander into Wi-Fi or firmware controls. Unlocking lasts five minutes.
+constexpr uint32_t kAdminRelockMs = 5UL * 60UL * 1000UL;
+lv_obj_t* admin_gate_overlay = nullptr;
+uint32_t admin_unlocked_at = 0;
+bool admin_unlocked = false;
+uint8_t admin_return_tab = 0;
+
+bool adminGateArmed() {
+  if (admin_unlocked && millis() - admin_unlocked_at < kAdminRelockMs) return false;
+  admin_unlocked = false;
+  return true;
+}
+
+void closeAdminGate(lv_event_t*) {
+  if (!admin_gate_overlay) return;
+  lv_obj_del(admin_gate_overlay);
+  admin_gate_overlay = nullptr;
+}
+
+void unlockAdminGate(lv_event_t*) {
+  admin_unlocked = true;
+  admin_unlocked_at = millis();
+  closeAdminGate(nullptr);
+  if (main_tabs) lv_tabview_set_act(main_tabs, kSettingsTabIndex, LV_ANIM_ON);
+}
+
+void showAdminGate() {
+  if (admin_gate_overlay) return;
+  admin_gate_overlay = lv_obj_create(lv_layer_top());
+  lv_obj_remove_style_all(admin_gate_overlay);
+  lv_obj_set_size(admin_gate_overlay, LV_PCT(100), LV_PCT(100));
+  lv_obj_set_style_bg_color(admin_gate_overlay, lv_color_hex(kColorBg), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(admin_gate_overlay, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_flex_flow(admin_gate_overlay, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(admin_gate_overlay, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
+                        LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_all(admin_gate_overlay, 16, LV_PART_MAIN);
+  lv_obj_set_style_pad_row(admin_gate_overlay, 18, LV_PART_MAIN);
+
+  lv_obj_t* title = lv_label_create(admin_gate_overlay);
+  lv_label_set_text(title, "Crew settings");
+  lv_obj_set_style_text_font(title, UI_FONT_TITLE, LV_PART_MAIN);
+  lv_obj_set_style_text_color(title, lv_color_hex(kColorText), LV_PART_MAIN);
+
+  lv_obj_t* message = lv_label_create(admin_gate_overlay);
+  lv_obj_set_width(message, LV_PCT(100));
+  lv_label_set_long_mode(message, LV_LABEL_LONG_WRAP);
+  lv_obj_set_style_text_align(message, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+  lv_obj_set_style_text_color(message, lv_color_hex(kColorTextMuted), LV_PART_MAIN);
+  lv_label_set_text(message,
+                    "Please don't change things in here unless you know what "
+                    "you're doing :)\n\nEverything fun lives on the other tabs!");
+
+  lv_obj_t* back = lv_btn_create(admin_gate_overlay);
+  lv_obj_set_size(back, LV_PCT(90), 52);
+  lv_obj_set_style_bg_color(back, lv_color_hex(kColorAccent), LV_PART_MAIN);
+  lv_obj_set_style_radius(back, 10, LV_PART_MAIN);
+  lv_obj_add_event_cb(back, closeAdminGate, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* back_label = lv_label_create(back);
+  lv_label_set_text(back_label, "Take me back");
+  lv_obj_set_style_text_color(back_label, lv_color_hex(0x062029), LV_PART_MAIN);
+  lv_obj_center(back_label);
+
+  lv_obj_t* unlock = lv_btn_create(admin_gate_overlay);
+  lv_obj_set_size(unlock, LV_PCT(70), 36);
+  lv_obj_set_style_bg_color(unlock, lv_color_hex(kColorSurfaceRaised), LV_PART_MAIN);
+  lv_obj_set_style_radius(unlock, 8, LV_PART_MAIN);
+  lv_obj_add_event_cb(unlock, unlockAdminGate, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* unlock_label = lv_label_create(unlock);
+  lv_label_set_text(unlock_label, "I know what I'm doing");
+  lv_obj_set_style_text_font(unlock_label, UI_FONT_SMALL, LV_PART_MAIN);
+  lv_obj_set_style_text_color(unlock_label, lv_color_hex(kColorTextMuted), LV_PART_MAIN);
+  lv_obj_center(unlock_label);
+}
+#endif  // UNGLUED_REMOTE
+
 void onMainTabChanged(lv_event_t* event) {
+#if UNGLUED_REMOTE
+  if (main_tabs && lv_event_get_target(event) == main_tabs) {
+    const uint16_t act = lv_tabview_get_tab_act(main_tabs);
+    if (act == kSettingsTabIndex && adminGateArmed()) {
+      // lv_tabview_set_act does not re-emit this event, so no recursion.
+      lv_tabview_set_act(main_tabs, admin_return_tab, LV_ANIM_OFF);
+      showAdminGate();
+      return;
+    }
+    if (act != kSettingsTabIndex) admin_return_tab = uint8_t(act);
+    loom::setForeground(act == kMusicTabIndex);
+    refreshMusicUiIfChanged();
+  }
+#endif
   if (main_tabs && lv_event_get_target(event) == main_tabs &&
       lv_tabview_get_tab_act(main_tabs) == kFxTabIndex) {
     revealSelectedEffect(true);
@@ -1077,19 +1175,39 @@ void createUi() {
     lv_obj_set_style_pad_hor(tab_btns, 0, LV_PART_ITEMS);
   }
 
+#if UNGLUED_REMOTE
+  // Six tabs share 240 px; the icon tabs take one width unit, the text tabs
+  // two, so "Presets" is not clipped by an even split.
+  lv_obj_t* live = lv_tabview_add_tab(main_tabs, "Home");
+  presets_tab = lv_tabview_add_tab(main_tabs, "Presets");
+  fx_tab = lv_tabview_add_tab(main_tabs, "FX");
+  lv_obj_t* music = lv_tabview_add_tab(main_tabs, LV_SYMBOL_AUDIO);
+#else
   lv_obj_t* live = lv_tabview_add_tab(main_tabs, "Power");
   presets_tab = lv_tabview_add_tab(main_tabs, "Presets");
   fx_tab = lv_tabview_add_tab(main_tabs, "FX");
+#endif
 #if WLED_BOARD == WLED_BOARD_JC4880P443
   lv_obj_t* colors = lv_tabview_add_tab(main_tabs, "Colors");
 #else
   lv_obj_t* colors = lv_tabview_add_tab(main_tabs, "Colors");
 #endif
   lv_obj_t* settings = lv_tabview_add_tab(main_tabs, LV_SYMBOL_SETTINGS);
+#if UNGLUED_REMOTE
+  lv_btnmatrix_set_btn_width(tab_btns, 0, 2);  // Home
+  lv_btnmatrix_set_btn_width(tab_btns, 1, 3);  // Presets
+  lv_btnmatrix_set_btn_width(tab_btns, 2, 2);  // FX
+  lv_btnmatrix_set_btn_width(tab_btns, 3, 1);  // music note
+  lv_btnmatrix_set_btn_width(tab_btns, 4, 3);  // Colors
+  lv_btnmatrix_set_btn_width(tab_btns, 5, 1);  // gear
+#endif
 
   createLiveTab(live);
   createPresetsTab(presets_tab);
   createFxTab(fx_tab);
+#if UNGLUED_REMOTE
+  createMusicTab(music);
+#endif
   createColorsTab(colors);
   createSettingsTab(settings);
 

@@ -6,6 +6,7 @@
 #include "../update_helper.h"
 #include "../wifi_link.h"
 #include "../wled_api.h"
+#include "../loom_link.h"
 #include <Arduino.h>
 #include <WiFi.h>
 #if !WLED_TOUCH_SIMULATOR
@@ -2497,6 +2498,10 @@ void updateWledControlAvailability() {
   setControlEnabled(add_preset_button, available && firstFreePresetSlot());
 }
 
+#if UNGLUED_REMOTE
+void createHomeCard(lv_obj_t* panel);
+#endif
+
 void createLiveTab(lv_obj_t* tab) {
   lv_obj_set_flex_flow(tab, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_all(tab, kPagePadding, LV_PART_MAIN);
@@ -2511,6 +2516,10 @@ void createLiveTab(lv_obj_t* tab) {
   lv_obj_set_style_pad_all(panel, 12, LV_PART_MAIN);
   lv_obj_set_style_pad_hor(panel, kCompactPortrait ? kPanelPadHor : 12, LV_PART_MAIN);
   lv_obj_set_style_pad_row(panel, 10, LV_PART_MAIN);
+
+#if UNGLUED_REMOTE
+  createHomeCard(panel);
+#endif
 
   power_button = lv_btn_create(panel);
   styleButton(power_button, true);
@@ -2765,6 +2774,306 @@ void createPresetsTab(lv_obj_t* tab) {
   lv_obj_center(addLabel);
   refreshPresetTable();
 }
+
+#if UNGLUED_REMOTE
+// ── Music tab (loom-player client) ───────────────────────────────────────────
+// Thin view over loom::state(): a Tracks page (tap a row to play it, one
+// pause/resume button, loom's status sentence) and a Colors page (loom's
+// palettes; "Own colors" clears the override). Redraws only when the state
+// generation changes, on a 400 ms timer.
+lv_obj_t* music_play_button = nullptr;
+lv_obj_t* music_play_label = nullptr;
+lv_obj_t* music_now_label = nullptr;
+lv_obj_t* music_status_label = nullptr;
+lv_obj_t* music_track_table = nullptr;
+lv_obj_t* music_palette_table = nullptr;
+uint32_t music_seen_generation = 0;
+
+void refreshMusicUiIfChanged();
+
+void onMusicPlayPause(lv_event_t*) {
+  const loom::State& st = loom::state();
+  if (!st.valid) return;
+  if (st.playing) loom::requestPause();
+  else loom::requestResume();
+  // The simulator backend answers synchronously; on the device the state
+  // arrives later and this is a no-op until it does.
+  refreshMusicUiIfChanged();
+}
+
+void onMusicTrackClicked(lv_event_t* event) {
+  lv_obj_t* table = lv_event_get_target(event);
+  uint16_t row = LV_TABLE_CELL_NONE, col = LV_TABLE_CELL_NONE;
+  lv_table_get_selected_cell(table, &row, &col);
+  if (row == LV_TABLE_CELL_NONE || row >= loom::state().trackCount) return;
+  loom::requestPlay(uint8_t(row));
+  refreshMusicUiIfChanged();
+}
+
+void onMusicPaletteClicked(lv_event_t* event) {
+  lv_obj_t* table = lv_event_get_target(event);
+  uint16_t row = LV_TABLE_CELL_NONE, col = LV_TABLE_CELL_NONE;
+  lv_table_get_selected_cell(table, &row, &col);
+  if (row == LV_TABLE_CELL_NONE) return;
+  const loom::State& st = loom::state();
+  if (row == 0) loom::requestPalette(nullptr);
+  else if (row <= st.paletteCount) loom::requestPalette(st.palettes[row - 1]);
+  refreshMusicUiIfChanged();
+}
+
+void refreshMusicTab() {
+  if (!music_track_table) return;
+  const loom::State& st = loom::state();
+
+  if (!st.valid) {
+    lv_label_set_text(music_now_label, "Nothing playing");
+    lv_label_set_text(music_status_label,
+                      loom::serverKnown() ? "Reaching the music player..."
+                                          : "Looking for the music player...");
+    lv_obj_add_state(music_play_button, LV_STATE_DISABLED);
+    lv_table_set_row_cnt(music_track_table, 1);
+    lv_table_set_cell_value(music_track_table, 0, 0, "No tracks yet");
+    lv_table_set_row_cnt(music_palette_table, 1);
+    lv_table_set_cell_value(music_palette_table, 0, 0, "No colors yet");
+    return;
+  }
+
+  lv_obj_clear_state(music_play_button, LV_STATE_DISABLED);
+  lv_label_set_text(music_play_label, st.playing ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
+  if (st.track[0]) {
+    lv_label_set_text_fmt(music_now_label, "%s  %d:%02d / %d:%02d", st.track,
+                          int(st.pos / 60), int(st.pos % 60), int(st.dur / 60), int(st.dur % 60));
+  } else {
+    lv_label_set_text(music_now_label, "Pick a track below");
+  }
+  lv_label_set_text(music_status_label, st.status);
+
+  lv_table_set_row_cnt(music_track_table, st.trackCount ? st.trackCount : 1);
+  if (!st.trackCount) lv_table_set_cell_value(music_track_table, 0, 0, "No tracks yet");
+  for (uint8_t i = 0; i < st.trackCount; ++i) {
+    const bool current = st.track[0] && !strcmp(st.track, st.tracks[i]);
+    char cell[loom::kNameLength + 8];
+    snprintf(cell, sizeof(cell), "%s %s", current ? LV_SYMBOL_PLAY : " ", st.tracks[i]);
+    lv_table_set_cell_value(music_track_table, i, 0, cell);
+  }
+
+  lv_table_set_row_cnt(music_palette_table, uint16_t(st.paletteCount) + 1);
+  const bool own = !st.palette[0] || !strcmp(st.palette, "own");
+  char cell[loom::kNameLength + 8];
+  snprintf(cell, sizeof(cell), "%s Own colors", own ? LV_SYMBOL_OK : " ");
+  lv_table_set_cell_value(music_palette_table, 0, 0, cell);
+  for (uint8_t i = 0; i < st.paletteCount; ++i) {
+    const bool active = !own && !strcmp(st.palette, st.palettes[i]);
+    snprintf(cell, sizeof(cell), "%s %s", active ? LV_SYMBOL_OK : " ", st.palettes[i]);
+    lv_table_set_cell_value(music_palette_table, i + 1, 0, cell);
+  }
+}
+
+// ── Home card (on the Power tab) ─────────────────────────────────────────────
+// Adaptive: while loom is playing it is a mini player (pause/resume, track,
+// a jump into the music tab's colors); otherwise it is two guide buttons so a
+// guest never has to guess where the fun lives.
+lv_obj_t* home_music_row = nullptr;
+lv_obj_t* home_play_label = nullptr;
+lv_obj_t* home_track_label = nullptr;
+lv_obj_t* home_guide_row = nullptr;
+lv_obj_t* music_tabs_view = nullptr;
+
+constexpr uint8_t kHomeFxTabIndex = 2;  // matches the tab order built in ui.cpp
+
+void setHomeRowHidden(lv_obj_t* row, bool hidden) {
+  if (hidden == lv_obj_has_flag(row, LV_OBJ_FLAG_HIDDEN)) return;
+  if (hidden) lv_obj_add_flag(row, LV_OBJ_FLAG_HIDDEN);
+  else lv_obj_clear_flag(row, LV_OBJ_FLAG_HIDDEN);
+}
+
+void gotoTab(uint8_t index) {
+  if (main_tabs) lv_tabview_set_act(main_tabs, index, LV_ANIM_ON);
+}
+void onHomeGotoMusic(lv_event_t*) { gotoTab(kMusicTabIndex); }
+void onHomeGotoLights(lv_event_t*) { gotoTab(kHomeFxTabIndex); }
+void onHomeGotoMusicColors(lv_event_t*) {
+  if (music_tabs_view) lv_tabview_set_act(music_tabs_view, 1, LV_ANIM_OFF);
+  gotoTab(kMusicTabIndex);
+}
+
+void refreshHomeCard() {
+  if (!home_music_row || !home_guide_row) return;
+  const loom::State& st = loom::state();
+  const bool showPlayer = st.valid && st.track[0];
+  setHomeRowHidden(home_music_row, !showPlayer);
+  setHomeRowHidden(home_guide_row, showPlayer);
+  if (showPlayer) {
+    lv_label_set_text(home_play_label, st.playing ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
+    lv_label_set_text_fmt(home_track_label, "%s  %d:%02d", st.track,
+                          int(st.pos / 60), int(st.pos % 60));
+  }
+}
+
+void refreshMusicUiIfChanged() {
+  if (music_seen_generation == loom::generation()) return;
+  music_seen_generation = loom::generation();
+  refreshMusicTab();
+  refreshHomeCard();
+}
+
+void onMusicRefreshTick(lv_timer_t*) { refreshMusicUiIfChanged(); }
+
+void createHomeCard(lv_obj_t* panel) {
+  // Mini player row (hidden until something plays).
+  home_music_row = lv_obj_create(panel);
+  lv_obj_remove_style_all(home_music_row);
+  lv_obj_set_size(home_music_row, LV_PCT(100), 44);
+  lv_obj_set_flex_flow(home_music_row, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(home_music_row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
+                        LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(home_music_row, 8, LV_PART_MAIN);
+  lv_obj_clear_flag(home_music_row, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(home_music_row, LV_OBJ_FLAG_HIDDEN);
+
+  lv_obj_t* play = lv_btn_create(home_music_row);
+  styleButton(play);
+  lv_obj_set_size(play, 48, 40);
+  lv_obj_add_event_cb(play, onMusicPlayPause, LV_EVENT_CLICKED, nullptr);
+  home_play_label = lv_label_create(play);
+  lv_label_set_text(home_play_label, LV_SYMBOL_PAUSE);
+  lv_obj_center(home_play_label);
+
+  home_track_label = lv_label_create(home_music_row);
+  lv_obj_set_flex_grow(home_track_label, 1);
+  lv_label_set_long_mode(home_track_label, LV_LABEL_LONG_DOT);
+  lv_obj_set_style_text_color(home_track_label, lv_color_hex(kColorText), LV_PART_MAIN);
+  lv_label_set_text(home_track_label, "");
+
+  lv_obj_t* colors = lv_btn_create(home_music_row);
+  styleButton(colors);
+  lv_obj_set_size(colors, 64, 40);
+  lv_obj_add_event_cb(colors, onHomeGotoMusicColors, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* colors_label = lv_label_create(colors);
+  lv_label_set_text(colors_label, "Colors");
+  lv_obj_set_style_text_font(colors_label, UI_FONT_SMALL, LV_PART_MAIN);
+  lv_obj_center(colors_label);
+
+  // Guide row (the resting state).
+  home_guide_row = lv_obj_create(panel);
+  lv_obj_remove_style_all(home_guide_row);
+  lv_obj_set_size(home_guide_row, LV_PCT(100), 48);
+  lv_obj_set_flex_flow(home_guide_row, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(home_guide_row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER,
+                        LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(home_guide_row, 8, LV_PART_MAIN);
+  lv_obj_clear_flag(home_guide_row, LV_OBJ_FLAG_SCROLLABLE);
+
+  const lv_coord_t guide_width = (kScreenWidth - kTableChrome - 8) / 2;
+  lv_obj_t* music = lv_btn_create(home_guide_row);
+  styleButton(music);
+  lv_obj_set_size(music, guide_width, 44);
+  lv_obj_add_event_cb(music, onHomeGotoMusic, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* music_label = lv_label_create(music);
+  lv_label_set_text(music_label, LV_SYMBOL_AUDIO "  Music");
+  lv_obj_center(music_label);
+
+  lv_obj_t* lights = lv_btn_create(home_guide_row);
+  styleButton(lights);
+  lv_obj_set_size(lights, guide_width, 44);
+  lv_obj_add_event_cb(lights, onHomeGotoLights, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t* lights_label = lv_label_create(lights);
+  lv_label_set_text(lights_label, LV_SYMBOL_EYE_OPEN "  Lights");
+  lv_obj_center(lights_label);
+}
+
+lv_obj_t* makeMusicTable(lv_obj_t* parent, lv_event_cb_t onClick) {
+  lv_obj_t* table = lv_table_create(parent);
+  lv_obj_set_size(table, LV_PCT(100), LV_SIZE_CONTENT);
+  lv_table_set_col_cnt(table, 1);
+  lv_table_set_col_width(table, 0, kScreenWidth - kTableChrome - 2);
+  // LVGL 8 tables cannot hold zero rows (the realloc-to-zero path crashes);
+  // one placeholder row doubles as the empty state.
+  lv_table_set_row_cnt(table, 1);
+  lv_table_set_cell_value(table, 0, 0, "...");
+  lv_obj_set_scrollbar_mode(table, LV_SCROLLBAR_MODE_OFF);
+  lv_obj_clear_flag(table, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_SCROLL_MOMENTUM |
+                               LV_OBJ_FLAG_SCROLL_ELASTIC);
+  lv_obj_set_style_bg_opa(table, LV_OPA_TRANSP, LV_PART_MAIN);
+  lv_obj_set_style_border_width(table, 0, LV_PART_MAIN);
+  lv_obj_set_style_pad_all(table, 0, LV_PART_MAIN);
+  lv_obj_set_style_bg_color(table, lv_color_hex(kColorSurfaceRaised), LV_PART_ITEMS);
+  lv_obj_set_style_text_color(table, lv_color_hex(kColorText), LV_PART_ITEMS);
+  lv_obj_add_event_cb(table, onClick, LV_EVENT_VALUE_CHANGED, nullptr);
+  return table;
+}
+
+void createMusicTab(lv_obj_t* tab) {
+  lv_obj_set_style_pad_all(tab, 0, LV_PART_MAIN);
+  configurePageScroll(tab, false);
+
+  lv_obj_t* music_tabs = lv_tabview_create(tab, LV_DIR_TOP, kTabButtonHeight);
+  music_tabs_view = music_tabs;
+  lv_obj_set_size(music_tabs, LV_PCT(100), LV_PCT(100));
+  lv_obj_set_style_bg_color(music_tabs, lv_color_hex(kColorBg), LV_PART_MAIN);
+  lv_obj_set_style_border_width(music_tabs, 0, LV_PART_MAIN);
+  lv_obj_t* tab_buttons = lv_tabview_get_tab_btns(music_tabs);
+  lv_obj_set_style_bg_color(tab_buttons, lv_color_hex(kColorSurface), LV_PART_MAIN);
+  lv_obj_set_style_border_width(tab_buttons, 0, LV_PART_MAIN);
+  lv_obj_set_style_text_color(tab_buttons, lv_color_hex(kColorTextMuted), LV_PART_MAIN);
+  lv_obj_set_style_text_color(tab_buttons, lv_color_hex(kColorAccent), LV_PART_ITEMS | LV_STATE_CHECKED);
+
+  lv_obj_t* tracks_page = lv_tabview_add_tab(music_tabs, "Tracks");
+  lv_obj_set_style_pad_all(tracks_page, kPagePadding, LV_PART_MAIN);
+  configurePageScroll(tracks_page, true);
+
+  lv_obj_t* panel = createPanel(tracks_page);
+  lv_obj_set_size(panel, LV_PCT(100), LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(panel, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_style_pad_all(panel, 10, LV_PART_MAIN);
+  lv_obj_set_style_pad_hor(panel, kCompactPortrait ? kPanelPadHor : 10, LV_PART_MAIN);
+  lv_obj_set_style_pad_row(panel, 8, LV_PART_MAIN);
+
+  lv_obj_t* now_row = lv_obj_create(panel);
+  lv_obj_remove_style_all(now_row);
+  lv_obj_set_size(now_row, LV_PCT(100), 44);
+  lv_obj_set_flex_flow(now_row, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(now_row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(now_row, 10, LV_PART_MAIN);
+  lv_obj_clear_flag(now_row, LV_OBJ_FLAG_SCROLLABLE);
+
+  music_play_button = lv_btn_create(now_row);
+  styleButton(music_play_button);
+  lv_obj_set_size(music_play_button, 52, 40);
+  lv_obj_add_event_cb(music_play_button, onMusicPlayPause, LV_EVENT_CLICKED, nullptr);
+  music_play_label = lv_label_create(music_play_button);
+  lv_label_set_text(music_play_label, LV_SYMBOL_PLAY);
+  lv_obj_center(music_play_label);
+
+  music_now_label = lv_label_create(now_row);
+  lv_obj_set_flex_grow(music_now_label, 1);
+  lv_label_set_long_mode(music_now_label, LV_LABEL_LONG_DOT);
+  lv_obj_set_style_text_color(music_now_label, lv_color_hex(kColorText), LV_PART_MAIN);
+  lv_label_set_text(music_now_label, "Nothing playing");
+
+  music_track_table = makeMusicTable(panel, onMusicTrackClicked);
+
+  music_status_label = lv_label_create(panel);
+  lv_obj_set_width(music_status_label, LV_PCT(100));
+  lv_label_set_long_mode(music_status_label, LV_LABEL_LONG_WRAP);
+  lv_obj_add_style(music_status_label, &style_label_muted, LV_PART_MAIN);
+  lv_obj_set_style_text_font(music_status_label, UI_FONT_SMALL, LV_PART_MAIN);
+  lv_label_set_text(music_status_label, "Looking for the music player...");
+
+  lv_obj_t* colors_page = lv_tabview_add_tab(music_tabs, "Colors");
+  lv_obj_set_style_pad_all(colors_page, kPagePadding, LV_PART_MAIN);
+  configurePageScroll(colors_page, true);
+  lv_obj_t* palette_panel = createPanel(colors_page);
+  lv_obj_set_size(palette_panel, LV_PCT(100), LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(palette_panel, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_style_pad_all(palette_panel, 10, LV_PART_MAIN);
+  lv_obj_set_style_pad_hor(palette_panel, kCompactPortrait ? kPanelPadHor : 10, LV_PART_MAIN);
+  music_palette_table = makeMusicTable(palette_panel, onMusicPaletteClicked);
+
+  lv_timer_create(onMusicRefreshTick, 400, nullptr);
+  music_seen_generation = 0;  // force the first refresh
+}
+#endif  // UNGLUED_REMOTE
 
 void createColorsTab(lv_obj_t* tab) {
   lv_obj_set_style_pad_all(tab, 0, LV_PART_MAIN);

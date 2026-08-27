@@ -124,6 +124,26 @@ void closeModal() {
 // Run with: program --audit
 void saveAuditScreenshots() {
   saveScreenshots();
+#if UNGLUED_REMOTE
+  // Music flow: play the first track, check the colors page, then the home
+  // mini player, then the admin gate.
+  simulatorSetTab(3);
+  simulatorRunFrames(30);
+  tapAt(kScreenWidth / 2, 170);  // first track row
+  simulatorRunFrames(40);
+  simulatorSaveBmp("screenshots/audit-music-playing.bmp");
+  tapAt(kScreenWidth - 60, 60);  // Colors sub-tab
+  simulatorRunFrames(40);
+  simulatorSaveBmp("screenshots/audit-music-colors.bmp");
+  simulatorSetTab(0);
+  simulatorRunFrames(40);
+  simulatorSaveBmp("screenshots/audit-home-playing.bmp");
+  simulatorSetTab(5);  // settings: should bounce into the admin gate
+  simulatorRunFrames(40);
+  simulatorSaveBmp("screenshots/audit-admin-gate.bmp");
+  tapAt(kScreenWidth / 2, kScreenHeight - 120);  // Take me back
+  simulatorRunFrames(30);
+#endif
   simulatorSetTab(2);
   simulatorRunFrames(30);
   simulatorOpenFxControls();

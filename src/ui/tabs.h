@@ -8,6 +8,12 @@ void createColorsTab(lv_obj_t* tab);
 void checkColorWheelEditor();
 void createFxTab(lv_obj_t* tab);
 void createSettingsTab(lv_obj_t* tab);
+#if UNGLUED_REMOTE
+void createMusicTab(lv_obj_t* tab);
+// Immediate redraw of the music tab / home card when the loom state advanced;
+// the 400 ms timer covers steady state, this covers tab switches.
+void refreshMusicUiIfChanged();
+#endif
 void updateColorControlsFromModel();
 void updateStatusFromModel();
 void updateWledControlAvailability();

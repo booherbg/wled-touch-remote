@@ -60,8 +60,15 @@ constexpr size_t kLvglBufferLines = WLED_LVGL_BUFFER_LINES;
 
 constexpr uint8_t kWledTouchButtonOne = 16;
 constexpr uint8_t kPresetSlotCount = 20;
+#if UNGLUED_REMOTE
+// The event build inserts a Music tab between FX and Colors.
+constexpr uint8_t kMusicTabIndex = 3;
+constexpr uint8_t kInfoTabIndex = 5;
+constexpr uint8_t kSettingsTabIndex = 5;
+#else
 constexpr uint8_t kInfoTabIndex = 4;
 constexpr uint8_t kSettingsTabIndex = 4;
+#endif
 
 // ── Preferences keys ────────────────────────────────────────────────────────
 

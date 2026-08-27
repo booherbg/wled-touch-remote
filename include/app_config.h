@@ -49,6 +49,14 @@
 #endif
 #endif
 
+// Event build: music tab driven by a loom-player server, admin gate on the
+// settings tab, effects fanned out to every segment, and an idle reset that
+// returns all controllers to preset 1. Off by default; nothing in the stock
+// firmware changes unless a -D UNGLUED_REMOTE=1 env opts in.
+#ifndef UNGLUED_REMOTE
+#define UNGLUED_REMOTE 0
+#endif
+
 // CYD panels are wired portrait; the app runs them landscape by default.
 // WLED_CYD_PORTRAIT keeps the panel in its native 240x320 orientation.
 #ifndef WLED_CYD_PORTRAIT

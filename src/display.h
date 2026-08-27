@@ -14,6 +14,9 @@ void finishDisplaySplash();
 void displayRestart();
 void applyDisplayRotation();
 void touchActivity();
+// millis() of the last touch anywhere on the screen (what the idle dimmer
+// keys off). The loom idle reset shares it so "inactivity" means one thing.
+uint32_t displayLastTouchMs();
 void displayUpdateIdle(uint32_t now);
 uint32_t displayTakeFlushMs();
 void displayClear(uint16_t rgb565 = 0);

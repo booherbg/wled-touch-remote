@@ -16,6 +16,7 @@
 #include "wled_api.h"
 #include "ui/ui.h"
 #include "ui/tabs.h"
+#include "loom_link.h"
 #if WLED_TOUCH_SIMULATOR
 #include "sim_wled.h"
 #endif
@@ -198,6 +199,9 @@ void setup() {
   createUi();
   finishDisplaySplash();
   wled::begin();
+#if UNGLUED_REMOTE
+  loom::begin();
+#endif
   syncLivePeekSubscription();
   touchActivity();
 }
@@ -223,6 +227,9 @@ void loop() {
     return;
   }
   wled::loop(now);
+#if UNGLUED_REMOTE
+  loom::pump(now);
+#endif
   uiSyncFromModel();
   updatePeekStrip();
 
